@@ -752,7 +752,7 @@ function nextHeb(h,fn){var ty=H.fromAbs(TODAY).y;var a=fn(h,ty);if(a<TODAY) a=fn
 reindex();
 
 /* ---------- Events ---------- */
-var HOLIDAYS=[[7,1,'Rosh Hashanah'],[7,10,'Yom Kippur'],[7,15,'Sukkot'],[7,22,'Shemini Atzeret'],[7,23,'Simchat Torah'],[9,25,'Chanukah (1st day)'],[11,15,'Tu BiShvat'],['adar',14,'Purim'],[1,15,'Pesach'],[2,18,'Lag BaOmer'],[3,6,'Shavuot'],[5,9,"Tisha B'Av"]];
+var HOLIDAYS=[[7,1,'Rosh Hashanah','ראש השנה'],[7,10,'Yom Kippur','יום כיפור'],[7,15,'Sukkot','סוכות'],[7,22,'Shemini Atzeret','שמיני עצרת'],[7,23,'Simchat Torah','שמחת תורה'],[9,25,'Chanukah (1st day)','א׳ דחנוכה'],[11,15,'Tu BiShvat','ט״ו בשבט'],['adar',14,'Purim','פורים'],[1,15,'Pesach','פסח'],[2,18,'Lag BaOmer','ל״ג בעומר'],[3,6,'Shavuot','שבועות'],[5,9,"Tisha B'Av",'תשעה באב']];
 var KINDS=[['birthday','Birthdays'],['anniversary','Anniversaries'],['yahrzeit','Yahrzeits'],['other','Other dates'],['holiday','Holidays']];
 var prefs=lsGet('fl-prefs',null)||{};
 prefs.kinds=Object.assign({birthday:true,anniversary:true,yahrzeit:true,other:true,holiday:true},prefs.kinds||{});
@@ -792,7 +792,7 @@ function eventsBetween(a0,a1){
   for(y=hy0;y<=hy1;y++) HOLIDAYS.forEach(function(h){
     var m=h[0]==='adar'?H.months(y):h[0];var a=H.toAbs(y,m,h[1]);
     if(h[2]==="Tisha B'Av"&&dow(a)===6) a++;
-    push(a,{kind:'holiday',cal:'heb',pids:[],title:h[2]});
+    push(a,{kind:'holiday',cal:'heb',pids:[],title:h[2],he:h[3]});
   });
   var order={holiday:0,yahrzeit:1,birthday:2,anniversary:3,other:4};
   out.sort(function(x,z){return x.abs-z.abs||order[x.kind]-order[z.kind]||(x.cal===z.cal?0:x.cal==='greg'?-1:1);});
@@ -824,6 +824,9 @@ function whoHTML(id){
   return h+'</select></div>';
 }
 function kkey(e){return e.kind==='birthday'&&e.cal==='heb'?'hbirthday':e.kind;}
+/* A holiday is named in Hebrew when Direction is Hebrew, in English otherwise. */
+function holName(e){return ui.calMode==='heb'&&e.he?e.he:e.title;}
+function holHTML(e){return ui.calMode==='heb'&&e.he?'<bdi class="he" dir="rtl" lang="he">'+esc(e.he)+'</bdi>':esc(e.title);}
 function kindClass(e){return 'k-'+kkey(e);}
 function names(e){var w=e.sn&&e.pids.length===1&&(P(e.pids[0])||{}).gender==='f';return w?snHTML(e.sn)+' & '+nameHTML(P(e.pids[0])):e.pids.map(function(id){return nameHTML(P(id));}).join(' & ')+(e.sn?' & '+snHTML(e.sn):'');}
 function evTitle(e){
@@ -833,7 +836,7 @@ function evTitle(e){
     case 'anniversary':return names(e)+(e.cal==='heb'?' · Hebrew anniversary':' · anniversary');
     case 'yahrzeit':return e.cal==='heb'?'Yahrzeit · '+nameHTML(p,true):nameHTML(p,true)+' · English date of passing';
     case 'other':return esc(e.title||'Anniversary')+' · '+nameHTML(p);
-    default:return esc(e.title);
+    default:return holHTML(e);
   }
 }
 function evShort(e){
@@ -842,7 +845,7 @@ function evShort(e){
     case 'anniversary':return names(e);
     case 'yahrzeit':return nameHTML(P(e.pids[0]),true);
     case 'other':return e.title?esc(e.title):nameHTML(P(e.pids[0]));
-    default:return esc(e.title);
+    default:return holHTML(e);
   }
 }
 /* The year the date being marked first happened — born, married, passed away — in that date's own calendar. */
@@ -4394,7 +4397,7 @@ function makeWall(o){
         var plan=null;
         for(var kf=1;!plan;kf-=0.05){
           var s=fs*kf,lh=s*1.2,last=kf<0.5,blocks=list.map(function(e){
-            if(e.kind==='holiday'){var hl=T.wrap(T.tokens([{t:e.title,c:'#3D7853',b:true}]),s,innerW+5);return {e:e,hol:true,lines:hl,h:hl.length*lh};}
+            if(e.kind==='holiday'){var hl=T.wrap(T.tokens([{t:holName(e),c:'#3D7853',b:true}]),s,innerW+5);return {e:e,hol:true,lines:hl,h:hl.length*lh};}
             var ln=T.wrap(T.tokens(wallSegs(e)),s,innerW);return {e:e,lines:ln,h:ln.length*lh+2};
           });
           var tot=blocks.reduce(function(t,b){return t+b.h+2;},0);
@@ -4487,7 +4490,7 @@ function makePerp(o){
       /* Adar of a year with one Adar is kept with Adar II, as the site does every year */
       if(heb) cell(e.h.m===12&&!H.leap(e.h.y)?13:e.h.m,e.h.d).ev.push(e); else cell(e.g.m,e.g.d).ev.push(e);
     });
-    if(heb&&o.hol) HOLIDAYS.forEach(function(h){cell(h[0]==='adar'?13:h[0],h[1]).hol.push(h[2]);});
+    if(heb&&o.hol) HOLIDAYS.forEach(function(h){cell(h[0]==='adar'?13:h[0],h[1]).hol.push(h[3]);});
     /* header */
     var headH=Math.min(W,Hh)*0.07,who=o.who?P(o.who):null;
     var legend=(heb?[['hbirthday','Hebrew birthday']]:[['birthday','Birthday']]).concat([['anniversary','Anniversary'],['yahrzeit','Yahrzeit'],['other','Other date']],heb&&o.hol?[['holiday','Holiday']]:[]);
