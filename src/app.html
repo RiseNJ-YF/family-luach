@@ -803,7 +803,7 @@ function visible(e){if(!prefs.kinds[e.kind]) return false;if(e.kind==='holiday')
    them — the person, their children, grandchildren and so on (living or not), and each one's husband or wife,
    so a married-in spouse's birthday and the couple's anniversary are included too. */
 function calWho(){return ui.calWho?P(ui.calWho)||null:null;}
-function setCalWho(pid){ui.calWho=pid||'';lsSet('fl-calwho',ui.calWho);if(ui.popt){['tree','month','year','wall'].forEach(function(k){if(ui.popt[k]) ui.popt[k].who=ui.calWho;});savePopt();}}
+function setCalWho(pid){ui.calWho=pid||'';lsSet('fl-calwho',ui.calWho);if(ui.popt){['tree','month','year','wall','perp'].forEach(function(k){if(ui.popt[k]) ui.popt[k].who=ui.calWho;});savePopt();}}
 function whoSet(pid){
   var set={},blood=[pid],todo=[pid];set[pid]=1;
   while(todo.length){var x=todo.pop();kidsOf(x).forEach(function(k){if(!set[k]){set[k]=1;blood.push(k);todo.push(k);}});}
@@ -3303,6 +3303,7 @@ function popt(k){
       if(k!=='upcoming'){o.who=ui.calWho||'';o.legend=true;}
       if(k==='spiral'){o.foot=false;o.cover=true;}
       if(k==='wall') o.paper={'18x24':'p18','24x36':'p24','36x48':'p36'}[lsGet('fl-wall','24x36')]||'p24';
+      if(k==='perp'){o.paper='p24';o.orient='portrait';}
     }
     ui.popt[k]=o;
   }
@@ -3326,6 +3327,7 @@ var PNA={
   year:{counts:'calendars show no counts',split:'only for one-page prints'},
   spiral:{counts:'calendars show no counts',split:'each page is one sheet'},
   wall:{counts:'calendars show no counts',split:'the wall calendar is one sheet',foot:'the wall calendar has no footer'},
+  perp:{counts:'calendars show no counts',split:'the wall calendar is one sheet',foot:'the wall calendar has no footer',greg:'set by Direction, above',heb:'set by Direction, above'},
   upcoming:{counts:'the list shows no counts',split:'only for one-page prints'},
   people:{other:'the directory shows no other dates',hol:'the directory shows no holidays',split:'only for one-page prints',legend:'the directory has no legend'}
 };
@@ -3525,6 +3527,7 @@ function exportSpec(kind){
 function makePdf(opts){
   opts=opts||{};
   if(opts.kind==='wall') return makeWall(popt('wall'));
+  if(opts.kind==='perp') return makePerp(popt('perp'));
   var stage=null,sy=window.scrollY||0,moved=false;
   return loadLibs().then(function(){return document.fonts&&document.fonts.ready?document.fonts.ready:null;}).then(function(){
     /* the tree has its own options (paper, pages, title, what the cards show …) */
@@ -4084,7 +4087,7 @@ var WALL_SIZES={'18x24':[24,18,'18 × 24 in (ARCH C)'],'24x36':[36,24,'24 × 36 
 /* ---------- Print / PDF: its own window, with every kind of export whichever tab it's opened from ---------- */
 var PRINT_TABS=[['tree','Family tree'],['calendar','Calendar'],['upcoming','Upcoming dates'],['people','Family directory']];
 /* every kind of print, in one list (the calendar ones set the calendar kind) */
-var PRINT_WHAT=[['tree','Family tree'],['month','Calendar — one month'],['year','Calendar — a whole year'],['wall','Wall calendar'],['spiral','Spiral calendar'],['upcoming','Upcoming dates'],['people','Family directory']];
+var PRINT_WHAT=[['tree','Family tree'],['month','Calendar — one month'],['year','Calendar — a whole year'],['wall','Wall calendar'],['perp','Wall calendar — every year'],['spiral','Spiral calendar'],['upcoming','Upcoming dates'],['people','Family directory']];
 function printDialog(){
   var cur=PRINT_TABS.some(function(x){return x[0]===ui.printTab;})?ui.printTab:'tree';
   var h='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="prt-t"><div class="dlg-box wide pr-box"><div class="dlg-head"><h2 id="prt-t">Print / PDF</h2>';
@@ -4147,6 +4150,7 @@ function pChk(o,na,k,label){var dis=na[k];return '<label class="check'+(dis?' di
 function naNote(na,keys){var n=keys.filter(function(k){return na[k];});return n.length?'<p class="note">'+n.map(function(k){return PLBL[k]+': '+na[k];}).join(' · ')+'</p>':'';}
 function printPane(t){
   var k=printKind(),o=popt(k),na=PNA[k]||{},heb=ui.calMode==='heb',h='';
+  if(k==='perp'&&!heb) na=Object.assign({},na,{hol:'only on the Hebrew sheet'});
   PLBL.cover='Cover page';
   h='';
   /* 1 · whose family (first) */
@@ -4167,7 +4171,8 @@ function printPane(t){
     else h+='<div class="row"><span class="flab">Area</span><span class="ptxt">'+(o.area?'Part of the tree':'Whole tree')+'</span><button class="btn sm" data-act="area-pick">'+(o.area?'Change area…':'Choose area…')+'</button>'+(o.area?'<button class="btn sm" data-act="area-clear">Whole tree</button>':'')+'</div>';
   } else if(t==='calendar'){
     var ck=ui.calKind||'month',mt=monthTitle(),yt=yearTitle();
-    h+=ck==='month'?'<div class="row"><button class="btn sm ghost" data-act="p-month" data-d="-1" aria-label="Previous month">‹</button><b>'+esc(mt.t)+'</b><button class="btn sm ghost" data-act="p-month" data-d="1" aria-label="Next month">›</button></div>'
+    h+=ck==='perp'?'<div class="row"><span class="ptxt">One sheet for every year, with room to write in new names. Direction, below, picks the Hebrew or the English sheet.</span></div>'+((PAPERS[o.paper]||[0])[0]<18?'<p class="note">Made for a 24 × 36 in poster. On smaller paper the boxes get very small.</p>':'')
+      :ck==='month'?'<div class="row"><button class="btn sm ghost" data-act="p-month" data-d="-1" aria-label="Previous month">‹</button><b>'+esc(mt.t)+'</b><button class="btn sm ghost" data-act="p-month" data-d="1" aria-label="Next month">›</button></div>'
       :'<div class="row"><button class="btn sm ghost" data-act="p-year" data-d="-1" aria-label="Previous year">‹</button><b>'+esc(yt.t)+'</b><button class="btn sm ghost" data-act="p-year" data-d="1" aria-label="Next year">›</button></div>';
     if(ck==='spiral') h+='<div class="row">'+pChk(o,na,'cover','Cover page')+'</div>';
   } else if(t==='upcoming'){
@@ -4415,6 +4420,171 @@ function makeWall(o){
     });
     PRN=null;
     var name=(data.meta.familyName+' - Wall calendar '+yt.t+(who?' - '+primaryText(who):'')+' ('+pp[2].replace(/^Poster /,'').replace(/ in$/,'')+(por?', portrait':'')+')').replace(/[\\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim()+'.pdf';
+    return {blob:pdf.output('blob'),name:name,pages:1};
+  });
+}
+/* Wall calendar for every year: one sheet that is never out of date. The months run across the top (right to left on
+   the Hebrew sheet), the days of the month run down the side, and each box lists whose date it is, with the year it
+   began (so the age can be worked out in any year) and the same date in the other calendar. */
+function perpItems(o,heb){
+  var out=[],keep=evFilter(Object.assign({},o,{greg:true,heb:true}));
+  function add(kind,pids,iso,sunset,extra){
+    var g=parseISO(iso);if(!g) return;
+    var e=Object.assign({kind:kind,cal:heb?'heb':'greg',pids:pids,g:g,h:hebOf(iso,sunset),abs:isoAbs(iso)},extra||{});
+    if(keep(e)) out.push(e);
+  }
+  data.people.forEach(function(p){
+    if(!p.deceased&&p.birth&&!(heb&&p.birthNoYear)) add('birthday',[p.id],p.birth,p.birthSunset,{noYear:!!p.birthNoYear||noAge(p)});
+    if(p.deceased&&p.death) add('yahrzeit',[p.id],p.death,p.deathSunset);
+    (p.others||[]).forEach(function(x){add('other',[p.id],x.date,x.sunset,{title:x.title});});
+  });
+  data.marriages.forEach(function(m){
+    var A=P(m.a),B=P(m.b);
+    if(!m.date||m.divorced||!A||A.deceased||(B&&B.deceased)) return;
+    add('anniversary',B?(A.gender==='f'&&B.gender==='m'?[m.b,m.a]:[m.a,m.b]):[m.a],m.date,m.sunset,{sn:B?'':soloName(m)});
+  });
+  var order={yahrzeit:1,birthday:2,anniversary:3,other:4};
+  out.sort(function(x,z){return order[x.kind]-order[z.kind]||x.abs-z.abs;});
+  return out;
+}
+function perpSegs(e,heb){
+  var p=P(e.pids[0]),segs=[];
+  switch(e.kind){
+    case 'birthday':segs=segs.concat(nameSegs(p));if(PRN&&PRN.en&&hebName(p)) segs.push({t:' ('+fullName(p)+')'});break;
+    case 'anniversary':segs.push({t:coupleText(e),b:true});break;
+    case 'yahrzeit':segs=segs.concat(nameSegs(p,true));if(PRN&&PRN.en&&hebName(p)) segs.push({t:' ('+fullName(p)+')'});break;
+    default:segs.push({t:(e.title||'Anniversary')+' · '});segs=segs.concat(nameSegs(p));
+  }
+  return segs;
+}
+/* under the name: the year it began (so the age or the count can be worked out in any year) and the same date in the
+   other calendar. On the Hebrew sheet the year sits at the right, where the line starts. */
+function perpInfo(e,heb){
+  var other={t:heb?GMS[e.g.m-1]+' '+e.g.d+(e.noYear?'':', '+e.g.y):fmtHe(e.h,!e.noYear),c:'#46515E'};
+  if(e.noYear) return [other];
+  var yr={t:heb?gem(e.h.y%1000):String(e.g.y),b:true,c:KHEX[kkey(e)]},dot={t:' · ',c:'#77818D'};
+  return heb?[other,dot,yr]:[yr,dot,other];
+}
+function makePerp(o){
+  var pp=PAPERS[o.paper]||PAPERS.p24,dims=[pp[1],pp[0]];
+  return loadPdfLib().then(function(){
+    PRN=Object.assign({},o,{kind:'perp'});
+    var heb=ui.calMode==='heb',por=o.orient==='portrait',W=(por?dims[1]:dims[0])*72,Hh=(por?dims[0]:dims[1])*72,M=0.45*72,G=0.2*72;
+    var pdf=new window.jspdf.jsPDF({orientation:por?'portrait':'landscape',unit:'pt',format:[W,Hh],compress:true});
+    pdf.addFileToVFS('Alef-Regular.ttf',$('#font-alef-regular').textContent.trim());pdf.addFont('Alef-Regular.ttf','Alef','normal');
+    pdf.addFileToVFS('Alef-Bold.ttf',$('#font-alef-bold').textContent.trim());pdf.addFont('Alef-Bold.ttf','Alef','bold');
+    var ttl=o.title.trim()||data.meta.familyName,sub=heb?'Every year · Hebrew dates':'Every year · English dates';
+    pdf.setProperties({title:ttl+' — Wall calendar for every year ('+(heb?'Hebrew':'English')+' dates)'+(prnWho(o)?' — '+prnWho(o):''),creator:'Family Luach'});
+    var T=vecText(pdf),INK='#19222D',INK2='#46515E',INK3='#77818D',LINE='#D3D9D0';
+    function fill(hex){var c=rgb(hex);pdf.setFillColor(c[0],c[1],c[2]);}
+    function stroke(hex,w){var c=rgb(hex);pdf.setDrawColor(c[0],c[1],c[2]);pdf.setLineWidth(w);}
+    /* the columns: Hebrew months from Tishrei, with both Adars; or January to December */
+    var cols=heb?HM_ORDER.map(function(m){return {m:m,len:[0,30,29,30,29,30,29,30,30,30,29,30,30,29][m],t:m===12?'Adar I':m===13?'Adar II':HM_EN[m],he:m===12?'אדר א׳':m===13?'אדר · אדר ב׳':HM_HE[m]};})
+      :GM.map(function(n,i){return {m:i+1,len:[31,29,31,30,31,30,31,31,30,31,30,31][i],t:n};});
+    var nC=cols.length,nR=heb?30:31,cells={};
+    function cell(m,d){var k=m+'-'+d;return cells[k]||(cells[k]={hol:[],ev:[]});}
+    perpItems(o,heb).forEach(function(e){
+      /* Adar of a year with one Adar is kept with Adar II, as the site does every year */
+      if(heb) cell(e.h.m===12&&!H.leap(e.h.y)?13:e.h.m,e.h.d).ev.push(e); else cell(e.g.m,e.g.d).ev.push(e);
+    });
+    if(heb&&o.hol) HOLIDAYS.forEach(function(h){cell(h[0]==='adar'?13:h[0],h[1]).hol.push(h[2]);});
+    /* header */
+    var headH=Math.min(W,Hh)*0.07,who=o.who?P(o.who):null;
+    var legend=(heb?[['hbirthday','Hebrew birthday']]:[['birthday','Birthday']]).concat([['anniversary','Anniversary'],['yahrzeit','Yahrzeit'],['other','Other date']],heb&&o.hol?[['holiday','Holiday']]:[]);
+    var ls=Math.max(7,Math.min(W,Hh)*0.0068),lx=W-M,ly=M+headH*0.45;
+    var legW=o.legend?legend.reduce(function(t,k){return t+T.width([{t:k[1]}],ls)+ls*2.85;},0):0;
+    var tsegs=[{t:ttl,b:true}].concat(who?[{t:'  ·  Family of ',c:INK2},{t:shortCouple(who),c:INK2}]:[]),ts=headH*0.42,room=W-2*M-legW-ls*3,tw=T.width(tsegs,ts);
+    if(tw>room) ts=Math.max(headH*0.18,ts*room/tw);
+    T.draw(tsegs,M,M+headH*0.5,ts,'left');
+    T.draw([{t:sub,c:INK2,b:true}],M,M+headH*0.86,headH*0.2,'left');
+    if(o.legend) legend.slice().reverse().forEach(function(k){
+      var w=T.width([{t:k[1]}],ls);lx-=w;T.draw([{t:k[1],c:INK2}],lx,ly,ls,'left');
+      lx-=ls*0.35+ls*0.9;fill(KHEX[k[0]]);pdf.rect(lx,ly-ls*0.8,ls*0.9,ls*0.9,'F');lx-=ls*1.6;
+    });
+    var note=(o.legend?[{t:'the year beside a name is the year it began',c:INK3}]:[]).concat(o.date?[{t:(o.legend?' · ':'')+'Printed '+fmtG(TODAY),c:INK3}]:[]);
+    if(note.length) T.draw(note,W-M,M+headH*0.86,ls,'right');
+    stroke(INK,2.2);pdf.line(M,M+headH,W-M,M+headH);
+    /* the grid: every box is the same size, so there is room to write in new names by hand. A column of day numbers
+       runs down each side, and a band of month names runs along the top and again along the bottom. */
+    var footH=ls*2,top=M+headH+G,gridH=Hh-M-footH-top,dayW=Math.max(20,W*0.016),mW=(W-2*M-2*dayW)/nC,tH=Math.max(16,gridH*0.02),rowH=(gridH-2*tH)/nR;
+    var y0=top+tH,yEnd=y0+nR*rowH,xL=M+dayW,xR=W-M-dayW;
+    function colX(i){return M+dayW+(heb?nC-1-i:i)*mW;}
+    /* The text is sized so that three entries of two lines (the name, then the year and the other date) fill a box.
+       A box with one or two entries therefore keeps at least a third of its height empty, for writing in another. */
+    var avail=rowH-6,fs=Math.max(5.5,Math.min(10,(avail-15)/6.9,mW/13)),nfs=fs*0.9,innerW=mW-7-5,reserve=avail/3;
+    /* The day number sits in the top corner where the lines start, and costs no more than the start of the first line:
+       the first name begins beside it, and every line after that has the full width of the box. */
+    var numW=0;
+    function wrapBeside(toks,size,first){
+      if(!first) return T.wrap(toks,size,innerW);
+      var a=T.wrap(toks,size,innerW-numW);if(a.length<2) return a;
+      return [a[0]].concat(T.wrap([].concat.apply([],a.slice(1)),size,innerW));
+    }
+    /* month names, top and bottom */
+    /* a name too long for its column is set smaller; the English spelling of the Hebrew months is shown only if every column has room for it */
+    var mhs=tH*0.58,mes=tH*0.4,pad=tH*0.35;
+    function fitS(t,size,room){var w=T.width([{t:t,b:true}],size);return w>room?size*room/w:size;}
+    var enOK=heb&&cols.every(function(c){return T.width([{t:c.he,b:true}],mhs)+T.width([{t:c.t,b:true}],mes)+pad*3<=mW;});
+    [top,yEnd].forEach(function(by){
+      fill(INK);pdf.rect(M,by,W-2*M,tH,'F');
+      cols.forEach(function(c,i){
+        var x=colX(i);
+        if(heb){T.draw([{t:c.he,c:'#FFFFFF',b:true}],enOK?x+mW-pad:x+mW/2,by+tH*0.7,fitS(c.he,mhs,mW-pad*1.2),enOK?'right':'center');if(enOK) T.draw([{t:c.t,c:'#D3D9D0',b:true}],x+pad,by+tH*0.7,mes,'left');}
+        else T.draw([{t:c.t,c:'#FFFFFF',b:true}],x+mW/2,by+tH*0.7,fitS(c.t,mhs,mW-pad*1.2),'center');
+      });
+    });
+    /* shading: the day columns, and the days a month never has */
+    fill('#E7EBE5');pdf.rect(M,y0,dayW,yEnd-y0,'F');pdf.rect(xR,y0,dayW,yEnd-y0,'F');
+    for(var d=1;d<=nR;d++) cols.forEach(function(c,i){if(d>c.len){fill('#EEF0EC');pdf.rect(colX(i),y0+(d-1)*rowH,mW,rowH,'F');}});
+    /* boxes */
+    for(d=1;d<=nR;d++){
+      var ry=y0+(d-1)*rowH,lab=heb?gem(d):String(d),ns=Math.min(dayW*0.5,Math.max(nfs*1.25,9));
+      T.draw([{t:lab,b:true}],M+dayW/2,ry+rowH/2+ns*0.36,ns,'center');T.draw([{t:lab,b:true}],xR+dayW/2,ry+rowH/2+ns*0.36,ns,'center');
+      cols.forEach(function(c,i){
+        if(d>c.len) return;
+        var x=colX(i),cl=cells[c.m+'-'+d];
+        if(!cl){T.draw([{t:lab,c:'#8F98A1',b:true}],heb?x+mW-8.5:x+8.5,ry+4+fs*0.96,nfs,heb?'right':'left');return;}
+        numW=T.width([{t:lab,b:true}],nfs)+nfs*0.6;        /* only as wide as this day's own number */
+        /* Names are never cut: each entry wraps onto as many lines as it needs, and a crowded box shrinks its text
+           until everything fits; only past that does "+N more" appear. */
+        var plan=null;
+        for(var kf=1;!plan;kf-=0.05){
+          var sz=fs*kf,lh=sz*1.2,ds=sz*0.88,lastTry=kf<0.55;
+          var blocks=cl.hol.map(function(t,hi){var hl=wrapBeside(T.tokens([{t:t,c:'#3D7853',b:true}]),sz,hi===0);return {hol:true,lines:hl,h:hl.length*lh+1};})
+            .concat(cl.ev.map(function(e,ei){var ln=wrapBeside(T.tokens(perpSegs(e,heb)),sz,ei===0&&!cl.hol.length);return {e:e,lines:ln,h:ln.length*lh+ds*1.25+3};}));
+          /* one or two entries leave a third of the box free; three or more may use all of it */
+          if(blocks.reduce(function(t,b){return t+b.h+2;},0)<=(cl.ev.length<=2?avail-reserve:avail)||lastTry) plan={s:sz,lh:lh,ds:ds,blocks:blocks};
+        }
+        var used=0,shown=[],hidden=0;
+        plan.blocks.forEach(function(b,bi){
+          var need=b.h+2,rest=plan.blocks.slice(bi+1).reduce(function(t,z){return t+z.h+2;},0);
+          if(!hidden&&(used+need+rest<=avail||used+need+plan.lh<=avail)){shown.push(b);used+=need;} else hidden++;
+        });
+        var by=ry+3,bx=x+3.5,bw=mW-7,tx=heb?bx+bw-5:bx+5,dir=heb?-1:1;
+        shown.forEach(function(b,bi){
+          var key=b.hol?null:kkey(b.e);
+          if(key){fill(KTINT[key]);pdf.rect(bx,by,bw,b.h,'F');fill(KHEX[key]);pdf.rect(heb?bx+bw-2.4:bx,by,2.4,b.h,'F');}
+          /* the day number leads the first line of the box */
+          if(!bi) T.draw([{t:lab,c:key?'#5F6973':'#8F98A1',b:true}],tx,by+1+plan.lh*0.8,nfs,heb?'right':'left');
+          b.lines.forEach(function(line,li){T.drawLine(line,tx+(!bi&&!li?dir*numW:0),by+1+plan.lh*(li+0.8),plan.s,heb?'right':'left');});
+          if(b.hol){by+=b.h+2;return;}
+          T.draw(perpInfo(b.e,heb),tx,by+1+b.lines.length*plan.lh+plan.ds*0.9,plan.ds,heb?'right':'left');
+          by+=b.h+2;
+        });
+        if(hidden) T.draw([{t:'+'+hidden+' more',c:INK3}],heb?bx+bw-5:bx+5,by+plan.lh*0.8,plan.s*0.9,heb?'right':'left');
+      });
+    }
+    /* lines */
+    stroke(LINE,0.6);
+    for(var k=0;k<=nC;k++) pdf.line(xL+k*mW,y0,xL+k*mW,yEnd);
+    for(k=1;k<nR;k++) pdf.line(M,y0+k*rowH,W-M,y0+k*rowH);
+    stroke(INK,1.1);pdf.rect(M,top,W-2*M,yEnd+tH-top,'S');
+    yEnd+=tH;
+    /* foot notes */
+    var fn=heb?'A date in Adar of a year with one Adar is listed under Adar II. In a year with one Adar, the dates under Adar I fall in Adar too.':'A date on February 29 is marked on February 28 in other years.';
+    T.draw([{t:fn,c:INK3}],M,yEnd+ls*1.5,ls,'left');
+    PRN=null;
+    var name=(data.meta.familyName+' - Wall calendar for every year ('+(heb?'Hebrew':'English')+' dates)'+(who?' - '+primaryText(who):'')+' ('+pp[2].replace(/^Poster /,'').replace(/ in$/,'')+(por?', portrait':'')+')').replace(/[\\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim()+'.pdf';
     return {blob:pdf.output('blob'),name:name,pages:1};
   });
 }
@@ -5020,13 +5190,13 @@ document.addEventListener('change',function(e){
   if(t.id==='f-father'||t.id==='f-mother'){refreshHebPreview();return;}
   if(/^m-sp-\d+$/.test(t.id)){var nm=$('#m-nm-'+t.id.slice(5));if(nm) nm.hidden=!!t.value;return;}
   if(t.id==='import-file'&&t.files&&t.files[0]){importData(t.files[0]);t.value='';return;}
-  if(t.dataset&&t.dataset.popt){var po2=popt(printKind()),pk=t.dataset.popt;po2[pk]=t.type==='checkbox'?t.checked:(pk==='split'?(+t.value||0):t.value);savePopt();if(pk==='who'||pk==='sort') render();else schedulePreview();return;}
+  if(t.dataset&&t.dataset.popt){var po2=popt(printKind()),pk=t.dataset.popt;po2[pk]=t.type==='checkbox'?t.checked:(pk==='split'?(+t.value||0):t.value);savePopt();if(pk==='who'||pk==='sort'||(pk==='paper'&&printKind()==='perp')) render();else schedulePreview();return;}
   if(t.dataset&&t.dataset.tpdf){var to=tpdf(),tk=t.dataset.tpdf;to[tk]=t.type==='checkbox'?t.checked:(tk==='split'?(+t.value||0):t.value);lsSet('fl-tpdf',to);if(ui.pdfMenu) schedulePreview();return;}
   var a=t.dataset&&t.dataset.actChange;
   if(a==='tree-root'){ui.treeRoot=t.value;setCalWho(t.value);ui.zoomFit=true;render();}
   if(a==='cal-who'){setCalWho(t.value);render();}
   if(a==='p-horizon'){ui.horizon=+t.value||90;render();}
-  if(a==='print-what'){var w=t.value;if(/^(month|year|wall|spiral)$/.test(w)){ui.printTab='calendar';ui.calKind=w;}else ui.printTab=w;render();}
+  if(a==='print-what'){var w=t.value;if(/^(month|year|wall|perp|spiral)$/.test(w)){ui.printTab='calendar';ui.calKind=w;}else ui.printTab=w;render();}
   if(a==='wall-size'){lsSet('fl-wall',t.value);render();}
   if(a==='tree-switch'){switchTree(t.value);return;}
   if(a==='acct-branch'){acctBranch(+t.dataset.i,t.value);return;}
