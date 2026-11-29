@@ -4556,20 +4556,23 @@ function makePerp(o){
         var x=colX(i),cl=cells[c.m+'-'+d];
         if(!cl){T.draw([{t:lab,c:'#8F98A1',b:true}],heb?x+mW-6:x+6,ry+4+fs*0.96,nfs,heb?'right':'left');return;}
         numW=T.width([{t:lab,b:true}],nfs)+nfs*0.45;        /* only as wide as this day's own number */
-        /* Names are never cut: each entry wraps onto as many lines as it needs, and a crowded box shrinks its text
-           until everything fits; only past that does "+N more" appear. */
-        var plan=null;
-        for(var kf=1;!plan;kf-=0.05){
-          var sz=fs*kf,lh=sz*1.2,ds=sz*0.88,lastTry=kf<0.55;
+        /* Every date in a box is shown, and names are never cut: each entry wraps onto as many lines as it needs.
+           A box with one or two entries first tries to keep a third of itself free for writing, shrinking its text
+           a little to do so. If that is not enough, or there are more entries, the box uses all of its height at the
+           largest text that fits, however small that has to be; the gaps between entries shrink with the text. */
+        var plan=null,kf;
+        function tryFit(k,room,force){
+          var sz=fs*k,lh=sz*1.2,ds=sz*0.88,pd=Math.min(3,sz*0.69),gp=Math.min(2,sz*0.46);
           var blocks=cl.hol.map(function(t,hi){var hl=wrapBeside(T.tokens([{t:t,c:'#3D7853',b:true}]),sz,hi===0);return {hol:true,lines:hl,h:hl.length*lh+1};})
-            .concat(cl.ev.map(function(e,ei){var ins=ei===0&&!cl.hol.length?numW+2.5:0,ln=T.wrap(T.tokens(perpSegs(e,heb)),sz,innerW-ins);return {e:e,ins:ins,lines:ln,h:ln.length*lh+ds*1.25+3};}));
-          /* one or two entries leave a third of the box free; three or more may use all of it */
-          if(blocks.reduce(function(t,b){return t+b.h+2;},0)<=(cl.ev.length<=2?avail-reserve:avail)||lastTry) plan={s:sz,lh:lh,ds:ds,blocks:blocks};
+            .concat(cl.ev.map(function(e,ei){var ins=ei===0&&!cl.hol.length?numW+2.5:0,ln=T.wrap(T.tokens(perpSegs(e,heb)),sz,innerW-ins);return {e:e,ins:ins,lines:ln,h:ln.length*lh+ds*1.25+pd};}));
+          if(blocks.reduce(function(t,z){return t+z.h+gp;},0)<=room||force) plan={s:sz,lh:lh,ds:ds,gp:gp,blocks:blocks};
         }
+        if(cl.ev.length<=2) for(kf=1;!plan&&kf>0.549;kf-=0.05) tryFit(kf,avail-reserve,false);
+        for(kf=1;!plan;kf*=0.95) tryFit(kf,avail,fs*kf<0.4);
         var used=0,shown=[],hidden=0;
         plan.blocks.forEach(function(b,bi){
-          var need=b.h+2,rest=plan.blocks.slice(bi+1).reduce(function(t,z){return t+z.h+2;},0);
-          if(!hidden&&(used+need+rest<=avail||used+need+plan.lh<=avail)){shown.push(b);used+=need;} else hidden++;
+          var need=b.h+plan.gp,rest=plan.blocks.slice(bi+1).reduce(function(t,z){return t+z.h+plan.gp;},0);
+          if(!hidden&&(used+need+rest<=avail+0.01||used+need+plan.lh<=avail)){shown.push(b);used+=need;} else hidden++;
         });
         var by=ry+3,bx=x+3.5,bw=mW-7,tx=heb?bx+bw-2.6:bx+2.6,dir=heb?-1:1;
         shown.forEach(function(b,bi){
@@ -4579,9 +4582,9 @@ function makePerp(o){
           /* the day number stands in the corner, never on the colour */
           if(!bi) T.draw([{t:lab,c:'#8F98A1',b:true}],heb?x+mW-6:x+6,by+1+plan.lh*0.8,nfs,heb?'right':'left');
           b.lines.forEach(function(line,li){T.drawLine(line,b.hol?tx+(!bi&&!li?dir*numW:0):ex,by+1+plan.lh*(li+0.8),plan.s,heb?'right':'left');});
-          if(b.hol){by+=b.h+2;return;}
+          if(b.hol){by+=b.h+plan.gp;return;}
           T.draw(perpInfo(b.e,heb),ex,by+1+b.lines.length*plan.lh+plan.ds*0.9,plan.ds,heb?'right':'left');
-          by+=b.h+2;
+          by+=b.h+plan.gp;
         });
         if(hidden) T.draw([{t:'+'+hidden+' more',c:INK3}],tx,by+plan.lh*0.8,plan.s*0.9,heb?'right':'left');
       });
