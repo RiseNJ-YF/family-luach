@@ -4514,7 +4514,7 @@ function makePerp(o){
     function colX(i){return M+dayW+(heb?nC-1-i:i)*mW;}
     /* The text is sized so that three entries of two lines (the name, then the year and the other date) fill a box.
        A box with one or two entries therefore keeps at least a third of its height empty, for writing in another. */
-    var avail=rowH-6,fs=Math.max(5.5,Math.min(10,(avail-15)/6.9,mW/13)),nfs=fs*0.9,innerW=mW-7-5,reserve=avail/3;
+    var avail=rowH-6,fs=Math.max(5.5,Math.min(10,(avail-15)/6.9,mW/13)),nfs=fs*0.9,innerW=mW-7-2.6,reserve=avail/3;
     /* The day number sits in the top corner where the lines start, outside any coloured entry: the first entry of a box
        stands beside the number for its whole height, and every entry after it has the full width of the box.
        A holiday, which has no colour behind it, simply starts beside the number. */
@@ -4564,11 +4564,11 @@ function makePerp(o){
           var need=b.h+2,rest=plan.blocks.slice(bi+1).reduce(function(t,z){return t+z.h+2;},0);
           if(!hidden&&(used+need+rest<=avail||used+need+plan.lh<=avail)){shown.push(b);used+=need;} else hidden++;
         });
-        var by=ry+3,bx=x+3.5,bw=mW-7,tx=heb?bx+bw-5:bx+5,dir=heb?-1:1;
+        var by=ry+3,bx=x+3.5,bw=mW-7,tx=heb?bx+bw-2.6:bx+2.6,dir=heb?-1:1;
         shown.forEach(function(b,bi){
           var key=b.hol?null:kkey(b.e);
           var ins=b.ins||0,rx=heb?bx:bx+ins,rw=bw-ins,ex=tx+dir*ins;
-          if(key){fill(KTINT[key]);pdf.rect(rx,by,rw,b.h,'F');fill(KHEX[key]);pdf.rect(heb?rx+rw-2.4:rx,by,2.4,b.h,'F');}
+          if(key){fill(KTINT[key]);pdf.rect(rx,by,rw,b.h,'F');}
           /* the day number stands in the corner, never on the colour */
           if(!bi) T.draw([{t:lab,c:'#8F98A1',b:true}],heb?x+mW-6:x+6,by+1+plan.lh*0.8,nfs,heb?'right':'left');
           b.lines.forEach(function(line,li){T.drawLine(line,b.hol?tx+(!bi&&!li?dir*numW:0):ex,by+1+plan.lh*(li+0.8),plan.s,heb?'right':'left');});
@@ -4576,7 +4576,7 @@ function makePerp(o){
           T.draw(perpInfo(b.e,heb),ex,by+1+b.lines.length*plan.lh+plan.ds*0.9,plan.ds,heb?'right':'left');
           by+=b.h+2;
         });
-        if(hidden) T.draw([{t:'+'+hidden+' more',c:INK3}],heb?bx+bw-5:bx+5,by+plan.lh*0.8,plan.s*0.9,heb?'right':'left');
+        if(hidden) T.draw([{t:'+'+hidden+' more',c:INK3}],tx,by+plan.lh*0.8,plan.s*0.9,heb?'right':'left');
       });
     }
     /* lines */
