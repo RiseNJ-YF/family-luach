@@ -666,7 +666,7 @@ function normPerson(p){
 }
 function normalize(d){
   d=d||{};var m=d.meta||{};
-  return {meta:{familyName:String(m.familyName||'Our Family'),example:!!m.example},
+  return {meta:{familyName:String(m.familyName||'Our Family'),example:!!m.example,start:String(m.start||'')},
     people:Array.isArray(d.people)?d.people.map(normPerson):[],
     marriages:Array.isArray(d.marriages)?d.marriages.filter(function(x){return x&&x.a&&(x.b||x.date||x.nameHe||x.nameEn);}).map(function(x){return {id:String(x.id||uid('m')),a:String(x.a),b:String(x.b||''),date:parseISO(x.date)?x.date:'',sunset:!!x.sunset,divorced:!!x.divorced,nameHe:String(x.nameHe||''),nameEn:capWords(x.nameEn)};}):[]};
 }
@@ -1020,6 +1020,13 @@ function setPane(t){
   }
   h='<h3>Family</h3><p class="lead">The family’s name appears at the top of every page and PDF.</p>';
   h+='<div class="sec"><div class="field" style="max-width:420px"><label for="set-name">Family name</label><input class="inp" id="set-name" dir="auto" value="'+esc(data.meta.familyName)+'"></div><div class="row"><button class="btn sm primary" data-act="set-name">Save name</button></div></div>';
+  var sRoots=treeRoots(),sCur=data.meta.start&&P(data.meta.start)?data.meta.start:'';
+  if(sRoots.length>1||sCur){
+    var sIn=false,sOpts='';
+    sRoots.forEach(function(p){var on=!!sCur&&(p.id===sCur||spousesOf(p.id).some(function(x){return x.pid===sCur;}));if(on) sIn=true;sOpts+='<option value="'+esc(p.id)+'"'+(on?' selected':'')+'>'+esc(coupleLabel(p))+'</option>';});
+    if(sCur&&!sIn) sOpts+='<option value="'+esc(sCur)+'" selected>'+esc(coupleLabel(P(sCur)))+'</option>';
+    h+='<div class="sec"><div class="field" style="max-width:420px"><label for="set-start">Family tree starts from</label><select class="sel" id="set-start" data-act-change="set-start"><option value="">Automatic — the largest family</option>'+sOpts+'</select></div><p class="note">Everyone who opens the family tree starts from this couple. When someone picks another under “Start from”, their own computer or phone remembers that instead.</p></div>';
+  }
   if(data.people.length){
     h+='<div class="sec danger"><b>'+(data.meta.example?'Start my own family':'Start over')+'</b><p>'+(data.meta.example?'Remove the example family, then add your own.':'Remove all '+data.people.length+' people and their dates.')+' You can still discard this before saving.</p>';
     h+=ui.clearAsk?'<div class="row"><div class="confirm">Remove all '+data.people.length+' people and their dates? <button class="btn sm danger" data-act="clear-yes">Remove all</button><button class="btn sm ghost" data-act="clear-no">Keep them</button></div></div>'
@@ -1948,7 +1955,18 @@ function outlineParts(root,pdf){
   rows.forEach(function(r){if(r.ghost) copies[r.ids[0]]=1;else (r.ids||[]).forEach(function(id){if(isCopyId(id)) copies[realId(id)]=1;else placed[id]=1;});});
   return rows.map(function(r){return outlineRowHTML(r,root,placed,pdf,copies);});
 }
-function currentRoot(){var roots=treeRoots();return ui.treeRoot&&P(ui.treeRoot)?ui.treeRoot:(roots[0]?roots[0].id:data.people[0].id);}
+/* Where the tree starts. The family's own setting (Settings, Family) comes first. Once someone picks a couple under
+   "Start from", that computer or phone remembers it for this family; the choice is kept with the family setting it
+   was made under, so a new family setting reaches everyone once. With neither, it is the largest family. */
+function rootKey(){return 'fl-root:'+((typeof web==='object'&&web&&web.tree)||'local');}
+function defaultRoot(){
+  var r=lsGet(rootKey(),null),st=data.meta.start||'';
+  if(r&&r.id&&(r.start||'')===st&&P(r.id)) return r.id;
+  if(st&&P(st)) return st;
+  var roots=treeRoots();return roots[0]?roots[0].id:data.people[0].id;
+}
+function pickRoot(id){ui.treeRoot=id;lsSet(rootKey(),{id:id,start:data.meta.start||''});}
+function currentRoot(){return ui.treeRoot&&P(ui.treeRoot)?ui.treeRoot:defaultRoot();}
 /* In Hebrew mode the tree reads right to left: the whole layout is mirrored, so the oldest child
    and a first spouse on the left. */
 function mirrorTree(L){
@@ -3249,6 +3267,7 @@ function deletePerson(id){
   data.people.forEach(function(p){p.parents=p.parents.filter(function(x){return x!==id;});});
   data.marriages=data.marriages.filter(function(m){return m.a!==id&&m.b!==id;});
   if(ui.treeRoot===id) ui.treeRoot=null;
+  if(data.meta.start===id) data.meta.start='';
   markDirty();drawer=null;renderAll();toast('Deleted — remember to save.');
 }
 function refreshHebPreview(){
@@ -5092,13 +5111,13 @@ document.addEventListener('click',function(e){
       if(real){real.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});real.classList.add('flash');setTimeout(function(){real.classList.remove('flash');},1800);}
       break;
     case 'show-tree':ui.treeRoot=topAncestor(pid);ui.view='tree';lsSet('fl-view','tree');drawer=null;renderAll();window.scrollTo(0,0);break;
-    case 'root':ui.treeRoot=pid;setCalWho(pid);ui.zoomFit=true;render();break;
+    case 'root':pickRoot(pid);setCalWho(pid);ui.zoomFit=true;render();break;
     case 'branch':
       var bw=$('#tree-wrap'),bl=bw?bw.scrollLeft:0,bt=bw?bw.scrollTop:0;
       ui.treeOpen[t.dataset.k]=!t.classList.contains('open');ui.zoomFit=false;render();
       bw=$('#tree-wrap');if(bw){bw.scrollLeft=bl;bw.scrollTop=bt;}
       break;
-    case 'tree-here':ui.treeRoot=pid;setCalWho(pid);ui.zoomFit=true;ui.view='tree';lsSet('fl-view','tree');drawer=null;renderAll();window.scrollTo(0,0);break;
+    case 'tree-here':pickRoot(pid);setCalWho(pid);ui.zoomFit=true;ui.view='tree';lsSet('fl-view','tree');drawer=null;renderAll();window.scrollTo(0,0);break;
     case 'zoom':
       var z=+t.dataset.z,tw=$('#tree-wrap');
       if(z===0){ui.zoomFit=true;sizeTree(true);}
@@ -5201,7 +5220,8 @@ document.addEventListener('change',function(e){
   if(t.dataset&&t.dataset.popt){var po2=popt(printKind()),pk=t.dataset.popt;po2[pk]=t.type==='checkbox'?t.checked:(pk==='split'?(+t.value||0):t.value);savePopt();if(pk==='who'||pk==='sort'||(pk==='paper'&&printKind()==='perp')) render();else schedulePreview();return;}
   if(t.dataset&&t.dataset.tpdf){var to=tpdf(),tk=t.dataset.tpdf;to[tk]=t.type==='checkbox'?t.checked:(tk==='split'?(+t.value||0):t.value);lsSet('fl-tpdf',to);if(ui.pdfMenu) schedulePreview();return;}
   var a=t.dataset&&t.dataset.actChange;
-  if(a==='tree-root'){ui.treeRoot=t.value;setCalWho(t.value);ui.zoomFit=true;render();}
+  if(a==='tree-root'){pickRoot(t.value);setCalWho(t.value);ui.zoomFit=true;render();}
+  if(a==='set-start'){data.meta.start=t.value;try{localStorage.removeItem(rootKey());}catch(e){}ui.treeRoot=null;ui.zoomFit=true;markDirty();render();toast('Starting family updated — remember to save.');}
   if(a==='cal-who'){setCalWho(t.value);render();}
   if(a==='p-horizon'){ui.horizon=+t.value||90;render();}
   if(a==='print-what'){var w=t.value;if(/^(month|year|wall|perp|spiral)$/.test(w)){ui.printTab='calendar';ui.calKind=w;}else ui.printTab=w;render();}
