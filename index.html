@@ -653,7 +653,7 @@ function rel(a){var n=a-TODAY;if(n===0) return 'Today';if(n===1) return 'Tomorro
 /* English names start with a capital letter: each word's first letter (also after - or '), the rest as typed;
    name particles like van, de or ben keep their small letter unless they come first. */
 var NAME_PARTICLES={van:1,von:1,der:1,den:1,de:1,da:1,di:1,du:1,la:1,le:1,bin:1,ben:1,bat:1,al:1};
-function capWords(v){return String(v||'').replace(/(^|[\s\-'’])([a-z])([a-z]*)/g,function(m,a,b,rest,off){return off>0&&/\s/.test(a)&&NAME_PARTICLES[b+rest]?m:a+b.toUpperCase()+rest;});}
+function capWords(v){return String(v||'').replace(/(\S['’])([A-Z])/g,function(m,a,c){return a+c.toLowerCase();}).replace(/(^|[\s\-])([a-z])([a-z]*)/g,function(m,a,b,rest,off){return off>0&&/\s/.test(a)&&NAME_PARTICLES[b+rest]?m:a+b.toUpperCase()+rest;});}
 function normPerson(p){
   p=p||{};
   var gender=p.gender==='m'||p.gender==='f'?p.gender:'';
