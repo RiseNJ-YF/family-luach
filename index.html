@@ -241,6 +241,11 @@ button:disabled{cursor:default;opacity:.6}
 .fring .fwed{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:2px;font-family:var(--sans);font-size:10.5px;font-weight:700;color:var(--c-anniversary);white-space:nowrap;background:var(--surface);padding:0 3px;border-radius:4px;line-height:1.25}
 .fring small{font-family:var(--sans);font-size:10px;color:var(--ink-3);font-weight:700}
 .fcell{position:absolute}
+.tcard.tph{background:transparent;border:2px dashed var(--line-2);border-top-width:2px;box-shadow:none;color:var(--ink-3);justify-content:center}
+.tcard.tph .tn{font-weight:600;font-size:14px;color:var(--ink-3)}
+.callout{flex-basis:100%;margin:6px 0 2px;padding:10px 12px;border-radius:10px;background:#FFF3CD;border:1px solid #E8C766;border-left:5px solid #C9971C;color:#4A3A0A;font-size:14.5px;line-height:1.4}
+.callout b{color:#3A2C05}
+.callout .row{margin-top:8px}
 .kord{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
 .kord-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .kord-row.fixed{background:transparent;color:var(--ink-2)}
@@ -685,12 +690,18 @@ function normPerson(p){
     parents:Array.isArray(p.parents)?p.parents.filter(Boolean).map(String).slice(0,2):[],
     others:Array.isArray(p.others)?p.others.map(function(o){return {title:String(o.title||''),date:parseISO(o.date)?o.date:'',sunset:!!o.sunset};}):[],
     phone:String(p.phone||''),email:String(p.email||''),notes:String(p.notes||''),
-    ord:typeof p.ord==='number'&&isFinite(p.ord)&&!parseISO(p.birth)?p.ord:undefined};
+    ord:typeof p.ord==='number'&&isFinite(p.ord)&&!parseISO(p.birth)?p.ord:undefined,ph:p.ph?true:undefined};
+}
+/* a placeholder parent nobody hangs from any more is dropped */
+function dropLonePh(ps){
+  var used={};ps.forEach(function(p){p.parents.forEach(function(x){used[x]=1;});});
+  var gone={};ps=ps.filter(function(p){if(p.ph&&!used[p.id]){gone[p.id]=1;return false;}return true;});
+  return ps;
 }
 function normalize(d){
   d=d||{};var m=d.meta||{};
   return {meta:{familyName:String(m.familyName||'Our Family'),example:!!m.example,start:String(m.start||'')},
-    people:Array.isArray(d.people)?d.people.map(normPerson):[],
+    people:dropLonePh(Array.isArray(d.people)?d.people.map(normPerson):[]),
     marriages:Array.isArray(d.marriages)?d.marriages.filter(function(x){return x&&x.a&&(x.b||x.date||x.nameHe||x.nameEn);}).map(function(x){return {id:String(x.id||uid('m')),a:String(x.a),b:String(x.b||''),date:parseISO(x.date)?x.date:'',sunset:!!x.sunset,divorced:!!x.divorced,nameHe:String(x.nameHe||''),nameEn:capWords(x.nameEn)};}):[]};
 }
 function readData(){try{return normalize(JSON.parse($('#family-data').textContent));}catch(e){return normalize({});}}
@@ -729,13 +740,19 @@ function realId(id){return String(id).split('~c')[0];}
 function hasEn(p){return !!(p&&(p.first||p.last));}
 function fullName(p){
   if(!p) return 'Unknown';
+  if(p.ph) return PH_EN;
   var en=[p.first,p.last].filter(Boolean).join(' ');if(en) return en+(p.maiden?' ('+p.maiden+')':'');
   var he=[p.hebFirst,p.hebLast].filter(Boolean).join(' ');if(he) return he+(p.hebMaiden?' ('+p.hebMaiden+')':'');
   return 'Unnamed';
 }
 function firstName(p){return p?(p.first||p.hebFirst||fullName(p)):'Unknown';}
 /* Primary display name: the full Hebrew name when there is one, otherwise the English name. */
-function primaryText(p){return p?(hebName(p)||fullName(p)):'Unknown';}
+/* A placeholder parent: brothers and sisters whose parents aren't known hang from it. */
+function isPh(p){return !!(p&&p.ph);}
+var PH_EN='Parents not known',PH_HE='הורים לא ידועים';
+function phLabel(){return ui.calMode==='heb'?PH_HE:PH_EN;}
+function nph(x){return x&&x.ph?null:x;}
+function primaryText(p){return p?(p.ph?phLabel():(hebName(p)||fullName(p))):'Unknown';}
 function nameHTML(p,zl){
   if(!p) return 'Unknown';
   var hn=hebName(p),z=zl&&p.deceased;
@@ -770,9 +787,9 @@ function hebNameParts(o){
   return {first:first,rel:rel,last:last,maiden:maiden};
 }
 function hebNameFrom(o){var q=hebNameParts(o);return [q.first,q.rel,q.last,q.maiden?'('+q.maiden+')':''].filter(Boolean).join(' ');}
-function hebParts(p){var pr=parentsOf(p);return hebNameParts({hebFirst:p.hebFirst,hebLast:p.hebLast,hebMaiden:p.hebMaiden,gender:p.gender,deceased:p.deceased,father:pr.father,mother:pr.mother,fatherHeb:p.fatherHeb,motherHeb:p.motherHeb});}
+function hebParts(p){var pr=parentsOf(p);return hebNameParts({hebFirst:p.hebFirst,hebLast:p.hebLast,hebMaiden:p.hebMaiden,gender:p.gender,deceased:p.deceased,father:nph(pr.father),mother:nph(pr.mother),fatherHeb:p.fatherHeb,motherHeb:p.motherHeb});}
 function hebPartsHTML(p){var q=hebParts(p);return [q.first?'<b class="nm">'+esc(q.first)+'</b>':'',q.rel?'<span class="np">'+esc(q.rel)+'</span>':'',q.last?'<b class="nm">'+esc(q.last)+'</b>':'',q.maiden?'<span class="np">('+esc(q.maiden)+')</span>':''].filter(Boolean).join(' ');}
-function hebName(p){if(!p) return '';var pr=parentsOf(p);return hebNameFrom({hebFirst:p.hebFirst,hebLast:p.hebLast,hebMaiden:p.hebMaiden,gender:p.gender,deceased:p.deceased,father:pr.father,mother:pr.mother,fatherHeb:p.fatherHeb,motherHeb:p.motherHeb});}
+function hebName(p){if(!p||p.ph) return '';var pr=parentsOf(p);return hebNameFrom({hebFirst:p.hebFirst,hebLast:p.hebLast,hebMaiden:p.hebMaiden,gender:p.gender,deceased:p.deceased,father:nph(pr.father),mother:nph(pr.mother),fatherHeb:p.fatherHeb,motherHeb:p.motherHeb});}
 function hebNameZl(p){var n=hebName(p);return n&&p.deceased?n+' ז״ל':n;}
 function childWord(p){return p.gender==='m'?'Son':p.gender==='f'?'Daughter':'Child';}
 /* Grandchildren and every generation below them (great-grandchildren and so on), each person once. */
@@ -856,7 +873,7 @@ function calFilter(){
 }
 function whoTitle(){var p=calWho();return p?'Family of '+shortCouple(p):'';}
 function whoHTML(id){
-  var cur=calWho(),list=data.people.filter(function(p){return kidsOf(p.id).length||spousesOf(p.id).length||(cur&&p.id===cur.id);})
+  var cur=calWho(),list=data.people.filter(function(p){return !p.ph&&(kidsOf(p.id).length||spousesOf(p.id).length||(cur&&p.id===cur.id));})
     .sort(function(a,b){return primaryText(a).localeCompare(primaryText(b));});
   var h='<div class="filters" style="margin-top:8px"><label class="flabel" for="'+(id||'cal-who')+'">Whose dates</label><select class="sel" id="'+(id||'cal-who')+'" data-act-change="cal-who" style="min-width:0;text-overflow:ellipsis"><option value="">Everyone</option>';
   list.forEach(function(p){h+='<option value="'+esc(p.id)+'"'+(cur&&cur.id===p.id?' selected':'')+'>From '+esc(primaryText(p))+' down</option>';});
@@ -1143,10 +1160,10 @@ function viewUpcoming(){
   h+='<div class="more-row"><button class="btn sm" data-act="horizon">Show the next '+(ui.horizon>=365?'year':'90 days')+'</button> <span class="note">Showing '+ui.horizon+' days ahead.</span></div>';
   h+='</div><aside class="side">';
   h+='<div class="block"><h4>Show</h4>'+filtersHTML()+'</div>';
-  var living=data.people.filter(function(p){return !p.deceased;}).length;
+  var real=data.people.filter(function(p){return !p.ph;}),living=real.filter(function(p){return !p.deceased;}).length;
   var couples=data.marriages.filter(function(m){var a=P(m.a),b=P(m.b);return a&&!m.divorced&&!a.deceased&&!(b&&b.deceased);}).length;
   var gens=0;data.people.forEach(function(p){if(!p.parents.some(function(x){return P(x);})){var c=genCounts(p.id).length+1;if(c>gens) gens=c;}});
-  h+='<div class="block"><h4>The family</h4><div class="stats"><div class="stat"><b class="num">'+data.people.length+'</b><span>people</span></div><div class="stat"><b class="num">'+living+'</b><span>living</span></div><div class="stat"><b class="num">'+couples+'</b><span>married couples</span></div><div class="stat"><b class="num">'+gens+'</b><span>generations</span></div></div></div>';
+  h+='<div class="block"><h4>The family</h4><div class="stats"><div class="stat"><b class="num">'+real.length+'</b><span>people</span></div><div class="stat"><b class="num">'+living+'</b><span>living</span></div><div class="stat"><b class="num">'+couples+'</b><span>married couples</span></div><div class="stat"><b class="num">'+gens+'</b><span>generations</span></div></div></div>';
   h+='<div class="block"><h4>Reading the dates</h4><div class="legend"><div class="note">Hebrew dates begin at sundown the evening before. People born or married after sunset are marked in their details.</div></div></div>';
   h+='</aside></div>';
   return h;
@@ -1262,10 +1279,12 @@ function viewYear(){
 
 /* ---------- Tree ---------- */
 function treeRoots(){
+  /* a placeholder parent ("Parents not known") doesn't count as parents, and isn't a starting point itself */
+  var realPar=function(q){return q.parents.some(function(x){var r=P(x);return r&&!r.ph;});};
   var list=data.people.filter(function(p){
-    if(p.parents.some(function(x){return P(x);})) return false;
+    if(p.ph||realPar(p)) return false;
     if(!kidsOf(p.id).length) return false;
-    return !spousesOf(p.id).some(function(s){var sp=P(s.pid);return sp&&sp.parents.some(function(x){return P(x);});});
+    return !spousesOf(p.id).some(function(s){var sp=P(s.pid);return sp&&realPar(sp);});
   });
   var seen={},out=[];
   list.sort(function(a,b){return countDesc(b.id)-countDesc(a.id)||byBirth(a.id,b.id);});
@@ -1282,8 +1301,12 @@ function shortCouple(p){
   if(a.hebFirst){var hl=a.hebLast||(b&&b.hebLast)||'';return (b&&b.hebFirst?a.hebFirst+' ו'+b.hebFirst:a.hebFirst)+(hl?' '+hl:'');}
   var l=a.last||(b&&b.last)||'';return (b?(a.first||a.hebFirst)+' & '+(b.first||b.hebFirst):(a.first||a.hebFirst))+(l?' '+l:'');
 }
-function coupleLabel(p){return chainOf(p.id,{}).map(function(id){return primaryText(P(id));}).join(' & ');}
+function coupleLabel(p){
+  if(p.ph) return (ui.calMode==='heb'?'אחים: ':'Brothers & sisters: ')+kidsOf(p.id).map(function(k){return primaryText(P(k));}).join(', ');
+  return chainOf(p.id,{}).map(function(id){return primaryText(P(id));}).join(' & ');
+}
 function tcard(p,isRoot,placed,pdf,ghost,note){
+  if(p.ph) return '<button class="tcard tph" data-act="open" data-pid="'+esc(p.id)+'" title="'+esc(PH_EN)+' — press to enter them"><span class="tn">'+esc(phLabel())+'</span></button>';
   var b=parseISO(p.birth),d=parseISO(p.death),dates='',hd='';
   /* Hebrew-mode tree PDF, age hidden: the Hebrew date (day and month only) instead of the English one. */
   if(pdf&&noAge(p)&&ui.calMode==='heb'&&!p.deceased&&b&&!p.birthNoYear){hd=fmtHe(hebOf(p.birth,p.birthSunset),false);dates='Birthday ';}
@@ -3022,7 +3045,7 @@ function famAbove(L,root,tp){
       sw=tabWidth(stab)+TABGAP;stab.w=sw;items.push(stab);
       box(outer==='l'?cx-sw:cx+TW,cy+TH/2-14,sw,28);
     }
-    if(par.length&&!openUp) items.push({t:'tab',k:'up',id:id,open:false,n:par.length,x:cx+TW/2,y:cy-17,s:'c'});
+    if(par.length&&!openUp&&!par.every(isPh)) items.push({t:'tab',k:'up',id:id,open:false,n:par.length,x:cx+TW/2,y:cy-17,s:'c'});
     var row=[cx+TW/2];
     if(openSib){
       var i0=all.indexOf(id),older=all.slice(0,i0).filter(function(k){return sibs.indexOf(k)>=0;}),younger=all.slice(i0+1).filter(function(k){return sibs.indexOf(k)>=0;});
@@ -3048,7 +3071,7 @@ function famAbove(L,root,tp){
     if(h2-l2>1) items.push({t:'h',x:l2,y:busY,w:h2-l2});
     row.forEach(function(x){items.push({t:'v',x:x,y:busY,h:cy-busY});});
     /* the hide-parents tab sits on the line in the open space below the parents' cards */
-    items.push({t:'tab',k:'up',id:id,open:true,x:jx,y:(py+TH+busY)/2,s:'c'});
+    if(!par.every(isPh)) items.push({t:'tab',k:'up',id:id,open:true,x:jx,y:(py+TH+busY)/2,s:'c'});
     par.forEach(function(q,i){up(q.id,pc[i],py,par.length===2?(i?1:-1):side,depth+1);});
   }
   ids.forEach(function(id,i){up(id,top[id].x,0,ids.length===1?0:i===0?-1:i===ids.length-1?1:0,0);});
@@ -3177,7 +3200,7 @@ function viewPeople(){
 }
 function peopleSorted(){
   var q=ui.q.trim().toLowerCase();
-  var list=data.people.filter(function(p){return !q||(fullName(p)+' '+hebName(p)).toLowerCase().indexOf(q)>=0;});
+  var list=data.people.filter(function(p){return !p.ph&&(!q||(fullName(p)+' '+hebName(p)).toLowerCase().indexOf(q)>=0);});
   var key={
     name:function(p){return ((p.first||p.hebFirst)+' '+(p.last||p.hebLast)).toLowerCase();},
     last:function(p){return ((p.last||p.hebLast)+' '+(p.first||p.hebFirst)).toLowerCase();},
@@ -3340,7 +3363,7 @@ function drawerView(p){
   var a='';
   if(editable()) a+='<button class="btn sm primary" data-act="edit" data-pid="'+esc(p.id)+'">Edit</button>';
   a+='<button class="btn sm" data-act="show-tree" data-pid="'+esc(p.id)+'">Show in family tree</button>';
-  if(p.parents.some(function(x){return P(x);})) a+='<button class="btn sm" data-act="tree-up" data-pid="'+esc(p.id)+'" title="Their parents, grandparents and further up, on both sides">Show their ancestors</button>';
+  if(p.parents.some(function(x){return P(x)&&!P(x).ph;})) a+='<button class="btn sm" data-act="tree-up" data-pid="'+esc(p.id)+'" title="Their parents, grandparents and further up, on both sides">Show their ancestors</button>';
   if(kidsOf(p.id).length||spousesOf(p.id).length) a+='<button class="btn sm" data-act="tree-here" data-pid="'+esc(p.id)+'" title="Only this person, their spouse and their descendants — handy for printing one branch">Start tree from here</button>';
   if(editable()){
     if(sp.length<=1) a+='<button class="btn sm" data-act="add-rel" data-r="child" data-pid="'+esc(p.id)+'"'+(sp[0]?' data-sp="'+esc(sp[0].pid)+'"':'')+'>Add child</button>';
@@ -3348,7 +3371,7 @@ function drawerView(p){
     a+='<button class="btn sm" data-act="add-rel" data-r="sibling" data-pid="'+esc(p.id)+'">Add brother or sister</button>';
     /* a brother or sister shares a parent, so with no parent entered yet, that comes first */
     var ask=drawer&&drawer.sibAsk?' data-then="sibling"':'';
-    if(ask) a+='<p class="note" style="flex-basis:100%;margin:2px 0 0">To add a brother or sister, first add a father or mother for <bdi>'+esc(primaryText(p))+'</bdi>. The form for the brother or sister opens right after.</p>';
+    if(ask) a+='<div class="callout"><b>Their parents aren’t entered.</b> Add the brother or sister now and their parents can be filled in later, or add a father or mother first.<div class="row"><button class="btn sm primary" data-act="add-sib-ph" data-pid="'+esc(p.id)+'">Add brother or sister now</button></div></div>';
     if(!pr.father) a+='<button class="btn sm'+(ask?' primary':'')+'" data-act="add-rel" data-r="father" data-pid="'+esc(p.id)+'"'+ask+'>Add father</button>';
     if(!pr.mother) a+='<button class="btn sm'+(ask?' primary':'')+'" data-act="add-rel" data-r="mother" data-pid="'+esc(p.id)+'"'+ask+'>Add mother</button>';
   }
@@ -3358,11 +3381,11 @@ function ageNote(p){if(p.deceased) return '';var a=ageAt(p,TODAY);return a!=null
 
 /* ---------- Drawer: edit form ---------- */
 function newDraft(){return {id:null,first:'',last:'',gender:'',hebFirst:'',hebLast:'',fatherHeb:'',motherHeb:'',birth:'',birthSunset:false,birthNoYear:false,hideAge:false,maiden:'',hebMaiden:'',deceased:false,death:'',deathSunset:false,father:'',mother:'',marriages:[],others:[],phone:'',email:'',notes:''};}
-function siblingDrawer(pid){
-  var base=P(pid),pr=parentsOf(base),dr=newDraft(),ln=pr.father||pr.mother;
+function siblingDrawer(pid,ph){
+  var base=P(pid),pr=parentsOf(base),dr=newDraft(),ln=pr.father||pr.mother||base;
   dr.father=pr.father?pr.father.id:'';dr.mother=pr.mother?pr.mother.id:'';
-  dr.last=ln.last;dr.hebLast=ln.hebLast;
-  return {mode:'edit',draft:dr,link:{type:'sibling',of:pid,label:'Brother or sister of '+primaryText(base)}};
+  dr.last=ln.ph?base.last:ln.last;dr.hebLast=ln.ph?base.hebLast:ln.hebLast;
+  return {mode:'edit',draft:dr,link:{type:'sibling',of:pid,ph:!!ph&&!pr.father&&!pr.mother,label:'Brother or sister of '+primaryText(base)}};
 }
 function draftFrom(p){
   var d=JSON.parse(JSON.stringify(p)),pr=parentsOf(p);
@@ -3372,7 +3395,7 @@ function draftFrom(p){
   return d;
 }
 function personOptions(sel,excl,gender){
-  var list=data.people.filter(function(p){return p.id!==excl&&(!gender||p.gender===gender||!p.gender||p.id===sel);}).sort(function(a,b){return primaryText(a).localeCompare(primaryText(b));});
+  var list=data.people.filter(function(p){return p.id!==excl&&(p.ph?p.id===sel:(!gender||p.gender===gender||!p.gender||p.id===sel));}).sort(function(a,b){return primaryText(a).localeCompare(primaryText(b));});
   return '<option value="">— Not in the list —</option>'+list.map(function(p){var b=parseISO(p.birth);return '<option value="'+esc(p.id)+'"'+(p.id===sel?' selected':'')+'>'+esc(primaryText(p)+(hebName(p)&&hasEn(p)?' — '+fullName(p):'')+(b&&!p.birthNoYear?' ('+b.y+')':''))+'</option>';}).join('');
 }
 function spouseOptions(sel,excl,myGender){
@@ -3397,7 +3420,7 @@ function hhelpHTML(key){
   return s;
 }
 function hebPreviewHTML(d){
-  var n=hebNameFrom({hebFirst:d.hebFirst,hebLast:d.hebLast,hebMaiden:d.gender==='m'?'':d.hebMaiden,gender:d.gender,deceased:d.deceased,father:P(d.father),mother:P(d.mother),fatherHeb:d.fatherHeb,motherHeb:d.motherHeb});
+  var n=hebNameFrom({hebFirst:d.hebFirst,hebLast:d.hebLast,hebMaiden:d.gender==='m'?'':d.hebMaiden,gender:d.gender,deceased:d.deceased,father:nph(P(d.father)),mother:nph(P(d.mother)),fatherHeb:d.fatherHeb,motherHeb:d.motherHeb});
   var why;
   if(!d.hebFirst.trim()) why='Type a Hebrew first name to build the full name.';
   else if(!d.gender) why='Choose male or female to add בן or בת.';
@@ -3467,6 +3490,11 @@ function applyDraft(){
   if(!d.first.trim()&&!d.last.trim()&&!d.hebFirst.trim()&&!d.hebLast.trim()){drawer.err='Add a name — in English or in Hebrew.';drawer.keepScroll=true;renderDrawer();return;}
   if(!d.gender){drawer.err='Choose male or female.';drawer.keepScroll=true;renderDrawer();return;}
   var isNew=!d.id,id=d.id||uid('p');
+  /* a brother or sister of someone whose parents aren't entered: both hang from a placeholder parent */
+  if(isNew&&drawer.link&&drawer.link.ph&&P(drawer.link.of)&&!d.father&&!d.mother){
+    var sb=P(drawer.link.of),ph=normPerson({id:uid('p'),ph:true});
+    data.people.push(ph);sb.parents=[ph.id];d.father=ph.id;reindex();
+  }
   var par=[d.father,d.mother].filter(function(x,i,a){return x&&x!==id&&a.indexOf(x)===i;});
   var p=normPerson({id:id,first:d.first.trim(),last:d.last.trim(),gender:d.gender,hebFirst:d.hebFirst.trim(),hebLast:d.hebLast.trim(),maiden:d.gender==='m'?'':String(d.maiden||'').trim(),hebMaiden:d.gender==='m'?'':String(d.hebMaiden||'').trim(),fatherHeb:d.father?'':d.fatherHeb.trim(),motherHeb:d.mother?'':d.motherHeb.trim(),birth:d.birth,birthSunset:d.birthSunset,birthNoYear:d.birthNoYear,hideAge:!!d.hideAge,deceased:d.deceased,death:d.deceased?d.death:'',deathSunset:d.deceased&&d.deathSunset,parents:par,others:d.others.filter(function(o){return o.date||o.title.trim();}).map(function(o){return {title:o.title.trim(),date:o.date,sunset:o.sunset};}),phone:d.phone.trim(),email:d.email.trim(),notes:d.notes});
   if(!isNew){var was=P(id);if(was&&typeof was.ord==='number'&&!parseISO(p.birth)) p.ord=was.ord;}
@@ -3518,11 +3546,18 @@ function formChanged(){if(!drawer||drawer.mode!=='edit'||drawer.orig==null) retu
 window.addEventListener('beforeunload',function(e){
   if((dirty&&canWrite)||formChanged()){e.preventDefault();e.returnValue='';return '';}
 });
+function drawerPh(p){
+  var kids=kidsOf(p.id),h='<div class="dhead"><div><h2>'+esc(phLabel())+'</h2><p class="dsub">'+(ui.calMode==='heb'?'ההורים של':'The parents of')+' '+kids.map(function(k){return '<bdi>'+esc(primaryText(P(k)))+'</bdi>';}).join(', ')+'</p></div><button class="icon-btn" data-act="drawer-close" aria-label="Close">×</button></div><div class="dbody">';
+  h+='<p class="lead" style="margin-top:0">These brothers and sisters are joined here because their parents aren’t entered. When you know them, enter the father or the mother: this box becomes that person.</p>';
+  if(editable()) h+='<div class="dact"><button class="btn sm primary" data-act="ph-fill" data-g="m" data-pid="'+esc(p.id)+'">Enter the father</button><button class="btn sm primary" data-act="ph-fill" data-g="f" data-pid="'+esc(p.id)+'">Enter the mother</button></div>';
+  h+='<div class="rl"><span>Brothers and sisters</span><div>'+kidsBlock(p.id,'*',kids)+'</div></div>';
+  return h+'</div>';
+}
 function renderDrawer(){
   var root=$('#drawer-root');
   if(!drawer){root.innerHTML='';return;}
   if(drawer.mode==='view'&&!P(drawer.pid)){drawer=null;root.innerHTML='';return;}
-  var body=drawer.mode==='edit'?drawerEdit():drawerView(P(drawer.pid));
+  var body=drawer.mode==='edit'?drawerEdit():(isPh(P(drawer.pid))?drawerPh(P(drawer.pid)):drawerView(P(drawer.pid)));
   var y=root.querySelector('.dbody')?root.querySelector('.dbody').scrollTop:0;
   var keepScroll=drawer.keepScroll;drawer.keepScroll=false;
   root.innerHTML='<div class="scrim" data-act="drawer-close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="Person details">'+body+'</aside>';
@@ -3764,7 +3799,7 @@ function exportSpec(kind){
     else{spec.fit=true;spec.body=tsc?'<div class="tsw'+tsc+'">'+treeMarkup(root,true)+'</div>':treeMarkup(root,true);}
   } else if(kind==='people'){
     /* the directory: the chosen family, sorted as chosen, with the columns the options ask for */
-    var set=wp?whoSet(wp.id):null,list=data.people.filter(function(p){return !set||set[p.id];});
+    var set=wp?whoSet(wp.id):null,list=data.people.filter(function(p){return !p.ph&&(!set||set[p.id]);});
     var key=function(p){var fi=p.first||p.hebFirst,la=p.last||p.hebLast;return o.sort==='first'?(fi+' '+la):(la+' '+fi);};
     var p0=function(p){return parseISO(p.birth)?isoAbs(p.birth):9e9;};
     list.sort(o.sort==='birth'?function(a,b){return p0(a)-p0(b);}:function(a,b){var x=key(a).toLowerCase(),y=key(b).toLowerCase();return x<y?-1:x>y?1:0;});
@@ -4413,7 +4448,7 @@ function printSave(){
 }
 var PLBL={bday:'Birthdays',anniv:'Anniversaries',yz:'Yahrzeits',other:'Other dates',hol:'Holidays',greg:'English calendar',heb:'Hebrew calendar',en:'English names',counts:'Children & grandchildren',split:'Pages',hq:'High quality',date:'Printed date',foot:'Page footer',legend:'Legend'};
 /* The people "Whose family" can start from, filtered by what's typed (English or Hebrew, any part of the name) */
-function whoPeople(cur){return data.people.filter(function(p){return kidsOf(p.id).length||spousesOf(p.id).length||p.id===cur;}).sort(function(a,b){return primaryText(a).localeCompare(primaryText(b));});}
+function whoPeople(cur){return data.people.filter(function(p){return !p.ph&&(kidsOf(p.id).length||spousesOf(p.id).length||p.id===cur);}).sort(function(a,b){return primaryText(a).localeCompare(primaryText(b));});}
 function whoListHTML(ppl,cur,q){
   var n=String(q||'').trim().toLowerCase().replace(/[\u0591-\u05C7]/g,''),list=n?ppl.filter(function(p){return [primaryText(p),fullName(p),hebName(p),p.maiden||'',p.hebMaiden||''].join(' ').toLowerCase().replace(/[\u0591-\u05C7]/g,'').indexOf(n)>=0;}):ppl;
   var item=function(v,label){return '<button type="button" role="option" data-act="who-pick" data-v="'+esc(v)+'" aria-selected="'+(v===cur)+'">'+label+'</button>';};
@@ -5400,6 +5435,8 @@ document.addEventListener('click',function(e){
       break;
     case 'form-cancel':if(drawer.draft.id){drawer={mode:'view',pid:drawer.draft.id};renderDrawer();}else closeDrawer();break;
     case 'form-done':applyDraft();break;
+    case 'add-sib-ph':drawer=siblingDrawer(pid,true);renderDrawer();break;
+    case 'ph-fill':{var phd=draftFrom(P(pid));phd.gender=t.dataset.g;drawer={mode:'edit',draft:phd};renderDrawer();break;}
     case 'kid-order':ui.kidOrd={pid:t.dataset.pid,grp:t.dataset.g};renderDrawer();break;
     case 'kid-order-done':ui.kidOrd=null;renderAll();break;
     case 'kid-move':kidMove(t.dataset.id,+t.dataset.d);break;
@@ -5408,6 +5445,7 @@ document.addEventListener('click',function(e){
     case 'add-rel':
       if(!editable()) return;
       var base=P(pid),dr=newDraft(),r=t.dataset.r,label;
+      if(r==='sib-ph'){drawer=siblingDrawer(pid,true);renderDrawer();break;}
       if(r==='sibling'){
         var bp=parentsOf(base);
         if(bp.father||bp.mother) drawer=siblingDrawer(pid);
