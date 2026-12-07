@@ -5126,7 +5126,7 @@ function sharingHTML(){
   return h;
 }
 function webFooter(){
-  if(OFFLINE) return '<footer class="webfoot"><span>Family Luach — offline</span><span class="sep">·</span><span>Saved in this browser on this computer. Export a file now and then to keep a copy.</span></footer>';
+  if(OFFLINE) return '<footer class="webfoot"><span>Family Luach'+(DESK?'':' — offline')+'</span><span class="sep">·</span><span>Saved '+offWhere()+'. Export a file now and then to keep a copy.</span></footer>';
   if(!WEB) return '';
   var bits=['<span>Family Luach</span>'];
   if(web.state==='ready'&&web.me) bits.push('<span>Signed in as '+esc(web.me.name)+' · '+(web.me.owner?'Site owner':myRole()==='editor'?'Editor':(curTree()&&curTree().branch?'Viewer (one branch of the family)':'Viewer'))+'</span>','<button class="linkbtn" data-act="sign-out">Sign out</button>');
@@ -5606,6 +5606,8 @@ try{var rv=sessionStorage.getItem('fl-restore-view');if(rv){ui.view=rv;sessionSt
 /* ---------- Offline: family trees kept in this browser ----------
    flo-trees: [{id, name}] · flo-data:<id>: one tree's data · flo-cur: the tree open last. */
 var OFF={cur:null};
+var DESK=!!(window.flDesktop&&window.flDesktop.dataDir);
+function offWhere(){return DESK?'in the “Family Luach data” folder next to this program':'in this browser on this computer';}
 function offList(){var l=lsGet('flo-trees',[]);return Array.isArray(l)?l:[];}
 function offSetList(l){lsSet('flo-trees',l);}
 function offStore(id,d){localStorage.setItem('flo-data:'+id,JSON.stringify(d));}
@@ -5664,7 +5666,7 @@ function offSwitchHTML(){
   return h+'</select>';
 }
 function offTreesHTML(){
-  var l=offList(),h='<p class="lead">The family trees kept in this browser on this computer. Open one to see and change it.</p>';
+  var l=offList(),h='<p class="lead">The family trees kept '+offWhere()+'. Open one to see and change it.</p>';
   if(l.length){
     h+='<div class="acct-list">';
     l.forEach(function(t){
@@ -5680,7 +5682,7 @@ function offTreesHTML(){
   return h;
 }
 function offBackupHTML(){
-  var h='<h3>Export &amp; import</h3><p class="lead">Your family trees are kept only in this browser on this computer. Export a file to keep a copy, or to open the tree on another computer, in this offline app or on the family website.</p>';
+  var h='<h3>Export &amp; import</h3><p class="lead">Your family trees are kept only '+offWhere()+'. Export a file to keep a copy, or to open the tree on another computer, in this program or on the family website.</p>';
   h+='<div class="sec"><b>Export this family tree</b><p>Saves everyone in '+esc(data.meta.familyName)+', their dates and marriages as one file.</p><div class="row"><button class="btn sm primary" data-act="export-data">Export a file</button></div></div>';
   h+='<div class="sec"><b>Import a tree file as a new family tree</b><p>Adds it here next to your other trees.</p><div class="row"><button class="btn sm" data-act="import-new">Import as a new tree…</button><input type="file" id="import-new-file" accept=".json,application/json" hidden></div></div>';
   h+='<div class="sec"><b>Replace this family tree with a file</b><p>Replaces '+esc(data.meta.familyName)+' with the file’s family. You can still discard it before saving.</p><div class="row"><button class="btn sm" data-act="import-data">Import and replace…</button><input type="file" id="import-file" accept=".json,application/json" hidden></div></div>';

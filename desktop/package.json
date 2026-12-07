@@ -1,0 +1,49 @@
+{
+  "name": "family-luach",
+  "productName": "Family Luach",
+  "version": "1.0.0",
+  "description": "Family Luach — family tree and calendar, as a portable program",
+  "main": "main.js",
+  "author": "Family Luach",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node build.js",
+    "start": "node build.js && electron .",
+    "dist": "node build.js && electron-builder --win dir --x64 && node set-icon.js && electron-builder --win portable --x64 --prepackaged \"dist/win-unpacked\""
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "app.familyluach.portable",
+    "productName": "Family Luach",
+    "copyright": "Family Luach",
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      "app/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Family Luach portable.exe"
+    }
+  }
+}

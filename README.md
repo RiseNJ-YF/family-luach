@@ -44,18 +44,22 @@ switch between them with the menu at the top of the page.
   personal is in this repository. `fl:data` holds the single-family data from before trees existed and
   is kept as a backup.
 
-## Offline version
+## Portable program (no internet, no sign-in)
 
-`offline.html` is the same app as one file that needs no internet and no sign-in. Open it in a browser
-(double-click it, or download it from https://family-luach-beta.vercel.app/offline.html).
+`Family Luach portable.exe` is the app as a Windows program: no install, no sign-in and no internet.
+Copy it anywhere (a folder, a USB stick) and double-click it.
 
-- Family trees are kept in that browser on that computer. **Settings → Family trees** starts a new tree,
-  opens or deletes one, and imports a tree file as a new tree.
+- Family trees and settings are kept in a **Family Luach data** folder next to the program, so they move with it.
+  (If that folder can't be written to, they go in the user's own app folder instead.)
+- **Settings → Family trees** starts a new tree, opens or deletes one, and imports a tree file as a new tree.
 - **Settings → Export & import** saves the open tree as a file, or replaces it with a file. The files are the
-  same as the website's backup files, so a tree can move between the website and the offline version.
-- Clearing the browser's data removes the trees kept in it: export a file now and then.
-- The PDF libraries and fonts are inside the file (see `tools/vendor/README.txt` for their licences).
-- It is rebuilt with the website by `node tools/build.js`.
+  same as the website's backup files, so a tree can move between the website and the program.
+- The PDF libraries and fonts are inside the program (see `tools/vendor/README.txt` for their licences).
+- The program isn't code-signed, so the first time Windows may say "Windows protected your PC":
+  press **More info → Run anyway**.
+
+To build it: `node tools/build.js` (writes the program's page, `desktop/app/index.html`), then
+`cd desktop && npm install && npm run dist` → `desktop/dist/Family Luach portable.exe`.
 
 ## Changing the app
 

@@ -24,7 +24,7 @@ const built=JSON.parse(html.match(DATA_RE)[2]);
 if(!built.meta.example) throw new Error('index.html is not carrying the example data');
 console.log('index.html written:',Math.round(html.length/1024)+' KB,',built.people.length,'example people');
 
-/* ---------- offline.html: the same app with no sign-in and no server ----------
+/* ---------- The portable program's page (desktop/app/index.html): the same app with no sign-in and no server ----------
    Family trees are kept in the browser; each can be exported to a file and imported again.
    The PDF libraries and the page's fonts are carried inside the file, so nothing comes from the internet. */
 const V=path.join(__dirname,'vendor');
@@ -57,5 +57,6 @@ if(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis/.test(off.slice(0,o
 off=off.replace('<title>Family Luach</title>','<title>Family Luach (offline)</title>').replace('<meta name="robots" content="noindex, nofollow">\n','');
 const bodyEnd=off.lastIndexOf('</body>');
 off=off.slice(0,bodyEnd)+'<!-- Embedded for offline use: see tools/vendor/README.txt for the licences -->\n'+libs+vf+off.slice(bodyEnd);
-fs.writeFileSync(path.join(root,'offline.html'),off);
-console.log('offline.html written:',Math.round(off.length/1024)+' KB');
+fs.mkdirSync(path.join(root,'desktop','app'),{recursive:true});
+fs.writeFileSync(path.join(root,'desktop','app','index.html'),off);
+console.log('desktop/app/index.html written (the portable program\'s page):',Math.round(off.length/1024)+' KB');
