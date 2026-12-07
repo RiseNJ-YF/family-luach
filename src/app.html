@@ -235,6 +235,15 @@ button:disabled{cursor:default;opacity:.6}
 .fring .fwed{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:2px;font-family:var(--sans);font-size:10.5px;font-weight:700;color:var(--c-anniversary);white-space:nowrap;background:var(--surface);padding:0 3px;border-radius:4px;line-height:1.25}
 .fring small{font-family:var(--sans);font-size:10px;color:var(--ink-3);font-weight:700}
 .fcell{position:absolute}
+.kord{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.kord-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.kord-row.fixed{background:transparent;color:var(--ink-2)}
+.kord-row.dragging{box-shadow:0 6px 18px rgba(0,0,0,.18);border-color:var(--accent,#2F5D8C)}
+.kord-h{cursor:grab;touch-action:none;font-size:18px;line-height:1;color:var(--ink-3);padding:4px 2px;user-select:none}
+.kord-h.off{cursor:default;font-size:14px}
+.kord-n{flex:1;min-width:0}
+.kord-b{display:flex;gap:2px}
+.kord-btn{margin-top:6px}
 .tcard.ghost{border-style:dashed;background:var(--bg);box-shadow:none}
 .tcard.ghost .tn,.tcard.ghost .tl,.tcard.ghost .td{opacity:.55}
 .tcard.ghost .tk,.tcard .tlink{color:var(--accent);font-weight:600}
@@ -534,6 +543,7 @@ textarea.inp{min-height:70px;resize:vertical}
 <script id="app-script">
 (function(){
 'use strict';
+var OFFLINE=false; /* set to true by tools/build.js for offline.html */
 var ICON_LINKS="<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2323578C'/%3E%3Cpath d='M32 20v12M17 32h30M17 32v9M47 32v9' stroke='%23fff' stroke-width='4.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='15' r='7.5' fill='%23fff'/%3E%3Ccircle cx='17' cy='47' r='7.5' fill='%23F2C14E'/%3E%3Ccircle cx='47' cy='47' r='7.5' fill='%23F2C14E'/%3E%3C/svg%3E\">";
 var FONT_LINKS='<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Frank+Ruhl+Libre:wght@400;500;700&display=swap">';
 var PAGE_TITLE='Family Luach';
@@ -662,7 +672,8 @@ function normPerson(p){
     deceased:!!p.deceased,death:parseISO(p.death)?p.death:'',deathSunset:!!p.deathSunset,
     parents:Array.isArray(p.parents)?p.parents.filter(Boolean).map(String).slice(0,2):[],
     others:Array.isArray(p.others)?p.others.map(function(o){return {title:String(o.title||''),date:parseISO(o.date)?o.date:'',sunset:!!o.sunset};}):[],
-    phone:String(p.phone||''),email:String(p.email||''),notes:String(p.notes||'')};
+    phone:String(p.phone||''),email:String(p.email||''),notes:String(p.notes||''),
+    ord:typeof p.ord==='number'&&isFinite(p.ord)&&!parseISO(p.birth)?p.ord:undefined};
 }
 function normalize(d){
   d=d||{};var m=d.meta||{};
@@ -685,22 +696,38 @@ function reindex(){
     else if(byId[m.a]) (solo[m.a]=solo[m.a]||[]).push(m);
   });
   idx={byId:byId,kids:kids,spouses:spouses,solo:solo};
-  Object.keys(kids).forEach(function(k){kids[k].sort(byBirth);});
+  idx.kids=kids;Object.keys(kids).forEach(function(k){kids[k]=orderKids(kids[k]);});
   Object.keys(spouses).forEach(function(k){spouses[k].sort(function(a,b){var x=a.m.date||'9999',y=b.m.date||'9999';return x<y?-1:x>y?1:0;});});
+}
+/* Children in order: those with a birthday by date; those without one at the place they were put by hand
+   (ord = their place among their brothers and sisters), and any never placed at the end. */
+function orderKids(ids){
+  var D=[],U=[],N=[];
+  ids.forEach(function(id){var p=P(id);if(p&&parseISO(p.birth)) D.push(id);else if(p&&typeof p.ord==='number') U.push(id);else N.push(id);});
+  D.sort(byBirth);U.sort(function(a,b){return P(a).ord-P(b).ord;});
+  var out=D.slice();U.forEach(function(id){out.splice(Math.min(P(id).ord,out.length),0,id);});
+  return out.concat(N);
 }
 function byBirth(a,b){var pa=idx?idx.byId[a]:null,pb=idx?idx.byId[b]:null;var x=pa&&pa.birth||'9999',y=pb&&pb.birth||'9999';return x<y?-1:x>y?1:0;}
 function P(id){var p=idx.byId[id];if(!p&&id&&String(id).indexOf('~c')>0) p=idx.byId[String(id).split('~c')[0]];return p;}
 function isCopyId(id){return String(id).indexOf('~c')>0;}
 function realId(id){return String(id).split('~c')[0];}
 /* English name, with the maiden name in parentheses: "Rivka Cohen (Levin)" */
-function fullName(p){return p?(([p.first,p.last].filter(Boolean).join(' ')||'Unnamed')+(p.maiden?' ('+p.maiden+')':'')):'Unknown';}
-function firstName(p){return p?(p.first||fullName(p)):'Unknown';}
+/* The English name; someone entered only in Hebrew is named in Hebrew instead. */
+function hasEn(p){return !!(p&&(p.first||p.last));}
+function fullName(p){
+  if(!p) return 'Unknown';
+  var en=[p.first,p.last].filter(Boolean).join(' ');if(en) return en+(p.maiden?' ('+p.maiden+')':'');
+  var he=[p.hebFirst,p.hebLast].filter(Boolean).join(' ');if(he) return he+(p.hebMaiden?' ('+p.hebMaiden+')':'');
+  return 'Unnamed';
+}
+function firstName(p){return p?(p.first||p.hebFirst||fullName(p)):'Unknown';}
 /* Primary display name: the full Hebrew name when there is one, otherwise the English name. */
 function primaryText(p){return p?(hebName(p)||fullName(p)):'Unknown';}
 function nameHTML(p,zl){
   if(!p) return 'Unknown';
   var hn=hebName(p),z=zl&&p.deceased;
-  if(hn&&PRN&&PRN.en&&PRN.inlineEn) return '<bdi class="hn" dir="rtl" lang="he">'+hebPartsHTML(p)+(z?' <span class="np">ז״ל</span>':'')+'</bdi> <span class="en">('+esc(fullName(p))+')</span>';
+  if(hn&&hasEn(p)&&PRN&&PRN.en&&PRN.inlineEn) return '<bdi class="hn" dir="rtl" lang="he">'+hebPartsHTML(p)+(z?' <span class="np">ז״ל</span>':'')+'</bdi> <span class="en">('+esc(fullName(p))+')</span>';
   return hn?'<bdi class="hn" dir="rtl" lang="he">'+hebPartsHTML(p)+(z?' <span class="np">ז״ל</span>':'')+'</bdi>':esc(fullName(p))+(z?' <span class="zl">ז״ל</span>':'');
 }
 function kidsOf(id){return (idx.kids[id]||[]).slice();}
@@ -876,7 +903,7 @@ var ui={
   calMode:lsGet('fl-cal','heb')==='greg'?'greg':'heb',calSpan:lsGet('fl-calspan','month'),
   gCur:(function(){var g=gFromAbs(TODAY);return {y:g.y,m:g.m};})(),
   hCur:(function(){var h=H.fromAbs(TODAY);return {y:h.y,m:h.m};})(),
-  sel:TODAY,treeRoot:null,treeStyle:lsGet('fl-tstyle','classic'),calWho:lsGet('fl-calwho',''),treeLayout:lsGet('fl-tlayout','compact'),treeOpen:{},zoom:1,zoomFit:true,orient:lsGet('fl-orient','landscape'),q:'',sort:lsGet('fl-sort','name'),horizon:90,preview:false,panel:null,clearAsk:false
+  sel:TODAY,treeRoot:null,treeStyle:lsGet('fl-tstyle','classic'),calWho:lsGet('fl-calwho',''),treeLayout:lsGet('fl-tlayout','compact'),treeDir:lsGet('fl-tdir','down'),treeOpen:{},zoom:1,zoomFit:true,orient:lsGet('fl-orient','landscape'),q:'',sort:lsGet('fl-sort','name'),horizon:90,preview:false,panel:null,clearAsk:false
 };
 var canWrite=false,artNs=null,saving=false,exporting=false;
 function editable(){return canWrite&&!ui.preview;}
@@ -901,10 +928,11 @@ function render(){
   /* on a phone, Print / PDF sits up here as an icon (the one by the tabs is hidden there) */
   if(data.people.length) h+='<button class="btn sm ghost m-only" data-act="pdf-menu" aria-label="Print or save a PDF" title="Print / PDF" aria-haspopup="dialog">'+icon('print')+'</button>';
   if(WEB&&web.me&&web.me.trees&&web.me.trees.length>1) h+=treeSwitchHTML();
+  if(OFFLINE&&offList().length>1) h+=offSwitchHTML();
   if(canWrite){
     if(ui.preview) h+='<span class="mode-pill">Previewing view-only</span><button class="btn sm" data-act="preview">Back to editing</button>';
-    else h+='<button class="btn sm ghost" data-act="panel" data-p="settings" aria-label="Settings" title="Settings">'+icon('gear')+'<span class="bl">Settings</span></button><button class="btn sm ghost" data-act="panel" data-p="settings" data-t="share" aria-label="Share" title="Share">'+icon('share')+'<span class="bl">Share</span></button><button class="btn sm primary" data-act="new-person" aria-label="Add person" title="Add person">'+icon('plus')+'<span class="bl">Add person</span></button>';
-  } else if(!WEB) h+='<span class="mode-pill">View only</span>';
+    else h+='<button class="btn sm ghost" data-act="panel" data-p="settings" aria-label="Settings" title="Settings">'+icon('gear')+'<span class="bl">Settings</span></button>'+(OFFLINE?'':'<button class="btn sm ghost" data-act="panel" data-p="settings" data-t="share" aria-label="Share" title="Share">'+icon('share')+'<span class="bl">Share</span></button>')+'<button class="btn sm primary" data-act="new-person" aria-label="Add person" title="Add person">'+icon('plus')+'<span class="bl">Add person</span></button>';
+  } else if(!WEB&&!OFFLINE) h+='<span class="mode-pill">View only</span>';
   h+='</div></header>';
   h+='<div class="tabs-row"><nav class="tabs" role="tablist">';
   [['upcoming','Upcoming'],['calendar','Calendar'],['tree','Family tree'],['people','People']].forEach(function(t){
@@ -994,6 +1022,7 @@ function zoomAt(clientX,clientY,factor){
 }
 /* ---------- Settings: its own window, with a section for each kind of setting ---------- */
 function setTabs(){
+  if(OFFLINE) return [['family','Family'],['trees','Family trees'],['backup','Export & import']];
   var t=[['family','Family'],['share',WEB&&web.me&&myRole()==='editor'?'Sharing':'Share']];
   if(WEB&&web.me&&web.me.owner) t.push(['trees','Family trees'],['invites','New tree invites']);
   t.push(['backup','Backup']);
@@ -1010,7 +1039,8 @@ function settingsDialog(){
 function setPane(t){
   var h='';
   if(t==='share') return WEB&&web.me&&myRole()==='editor'?sharingHTML():'<h3>Share</h3>'+shareBody();
-  if(t==='trees') return '<h3>Family trees</h3>'+ownerTreesHTML();
+  if(t==='trees') return '<h3>Family trees</h3>'+(OFFLINE?offTreesHTML():ownerTreesHTML());
+  if(t==='backup'&&OFFLINE) return offBackupHTML();
   if(t==='invites') return '<h3>New tree invites</h3>'+ownerInvitesHTML();
   if(t==='backup'){
     h='<h3>Backup</h3><p class="lead">Keep a copy of all the family data, or load a copy saved earlier. This is also how you move data between the Claude version and the website.</p>';
@@ -1238,7 +1268,7 @@ function shortCouple(p){
   /* the husband first, with his family name */
   var a=p,b=q;if(q&&p.gender==='f'&&q.gender==='m'){a=q;b=p;}
   if(a.hebFirst){var hl=a.hebLast||(b&&b.hebLast)||'';return (b&&b.hebFirst?a.hebFirst+' ו'+b.hebFirst:a.hebFirst)+(hl?' '+hl:'');}
-  var l=a.last||(b&&b.last)||'';return (b?a.first+' & '+b.first:a.first)+(l?' '+l:'');
+  var l=a.last||(b&&b.last)||'';return (b?(a.first||a.hebFirst)+' & '+(b.first||b.hebFirst):(a.first||a.hebFirst))+(l?' '+l:'');
 }
 function coupleLabel(p){return chainOf(p.id,{}).map(function(id){return primaryText(P(id));}).join(' & ');}
 function tcard(p,isRoot,placed,pdf,ghost,note){
@@ -1255,12 +1285,12 @@ function tcard(p,isRoot,placed,pdf,ghost,note){
   if(par.length&&!isRoot&&!par.some(function(x){return placed[x];})) h+='<button class="upbtn" data-act="root" data-pid="'+esc(par[0])+'" title="Show this side of the family">↑ '+(p.hebFirst?'<bdi dir="rtl" lang="he">'+esc(p.hebFirst)+'</bdi> — family':esc(p.first||'Their')+'’s family')+'</button>';
   var po=pdf&&PDFOPT?PDFOPT:null;
   var gsp=ghost?spousesOf(p.id).map(function(s){var q=P(s.pid);return q.hebFirst||q.first||'';}).filter(Boolean):[];
-  h+='<button class="tcard fk'+flowerKind(p.id)+(p.gender?' '+p.gender:'')+(p.deceased?' dec':'')+(isRoot?' root':'')+(ghost?' ghost':'')+'" data-act="'+(ghost?'goto':'open')+'" data-pid="'+esc(p.id)+'" title="'+esc(ghost?'Also shown next to '+(gsp.join(' & ')||'their husband or wife')+' — tap to go there':primaryText(p)+(hn?' — '+fullName(p):''))+'">';
+  h+='<button class="tcard fk'+flowerKind(p.id)+(p.gender?' '+p.gender:'')+(p.deceased?' dec':'')+(isRoot?' root':'')+(ghost?' ghost':'')+'" data-act="'+(ghost?'goto':'open')+'" data-pid="'+esc(p.id)+'" title="'+esc(ghost?'Also shown next to '+(gsp.join(' & ')||'their husband or wife')+' — tap to go there':primaryText(p)+(hn&&hasEn(p)?' — '+fullName(p):''))+'">';
   if(hn){
     h+='<span class="tn he'+(hn.length>40?' xlong':hn.length>24?' long':'')+'" dir="rtl" lang="he">'+hebPartsHTML(p)+(p.deceased?' <span class="zl">ז״ל</span>':'')+'</span>';
-    if(!po||po.en) h+='<span class="tl">'+esc(fullName(p))+'</span>';
+    if((!po||po.en)&&hasEn(p)) h+='<span class="tl">'+esc(fullName(p))+'</span>';
   } else {
-    h+='<span class="tn">'+esc(p.first||'Unnamed')+(p.deceased?' <span class="zl">ז״ל</span>':'')+'</span>';
+    h+='<span class="tn">'+esc(p.first||p.hebFirst||'Unnamed')+(p.deceased?' <span class="zl">ז״ל</span>':'')+'</span>';
     if(p.last||p.maiden) h+='<span class="tl">'+esc([p.last,p.maiden?'('+p.maiden+')':''].filter(Boolean).join(' '))+'</span>';
   }
   /* the Hebrew birthday, on screen and in the PDF (a PDF leaves out the year when age is hidden) */
@@ -1466,7 +1496,7 @@ function layoutFam(id,seen,depth){
   if(depth>=14) groups=[];
   var bx=0;
   groups.forEach(function(g){
-    g.kids.sort(byBirth);
+    g.kids=orderKids(g.kids);
     g.subs=g.kids.map(function(k){return isGhost(g,k)?ghostSub(k):layoutFam(k,seen,depth+1);});
     var w=0;g.subs.forEach(function(s,i){s.ox=w;w+=s.w+(i<g.subs.length-1?SIB:0);});
     g.L=bx;g.w=w;bx+=w+GG;
@@ -1541,6 +1571,7 @@ function layoutFam(id,seen,depth){
    wrap     compact, and a family with more than 4 children lists them in 2 or more rows (read across).
    branch   compact, and each family's children can be opened or closed.
    outline  an indented list, one generation per step. */
+var TREE_DIRS=[['down','Down from here (descendants)'],['up','Up from here (parents and grandparents)'],['both','Up and down']];
 var TREE_LAYOUTS=[['compact','Compact'],['classic','Classic (spread out)'],['stack','Stack single siblings'],['wrap','Wrap big families'],['branch','Open & close branches'],['outline','Outline (list)'],['olive','Olive tree']];
 if(!TREE_LAYOUTS.some(function(o){return o[0]===ui.treeLayout;})) ui.treeLayout='compact';
 /* ---------- Tree styles (the look of the tree tab and the tree PDF; the calendar keeps its own look) ----------
@@ -1728,7 +1759,7 @@ function layoutPack(id,seen,depth){
     g.ax=g.single!=null?xs[g.i]+TW/2:g.gx;
     g.key=g.m?g.m.id:'s:'+g.single;
     g.shut=mode==='branch'&&!branchOpen(g.key,depth);
-    g.kids.sort(byBirth);
+    g.kids=orderKids(g.kids);
   });
   var open=groups.filter(function(g){return !g.shut;});
   open.forEach(function(g){
@@ -1882,7 +1913,7 @@ function outlineRows(root){
     groups=groups.filter(function(g){if(g.ghosts&&g.ghosts.length) g.kids=g.kids.concat(g.ghosts);return g.kids.length;});
     if(depth>=28) groups=[];
     groups.forEach(function(g){
-      g.kids.sort(byBirth);
+      g.kids=orderKids(g.kids);
       g.src=g.single!=null?{card:ip[g.single]}:{ring:Math.max(ip[g.m.a],ip[g.m.b])-1};
       g.st=g.m?marIdx(g.m):0;
     });
@@ -2903,6 +2934,82 @@ return {render: render};
 })();
 }
 
+/* ---------- Going up: parents, grandparents and further ----------
+   An ancestor block is a couple (or one parent) and everyone above them. y grows upwards (negative);
+   join = where the line down to their child starts (the ⚭, or the bottom of a lone parent's card). */
+function marOf(a,b){return data.marriages.filter(function(m){return (m.a===a&&m.b===b)||(m.a===b&&m.b===a);})[0]||null;}
+function ringItem(m,x,y){
+  var ended=!!(m&&m.divorced);
+  return {t:'ring',x:x,y:y,label:m?marriageOrd(m):'',wed:m?wedHTML(m):'',ended:ended,title:ended?'Divorced':(m&&m.date?'Married '+fmtG(isoAbs(m.date)):'Married')};
+}
+function ancBlock(id,depth,seen){
+  var p=P(id);if(!p||depth>14) return null;
+  var pr=parentsOf(p),ps=[pr.father,pr.mother].filter(function(q){return q&&!seen[q.id];});
+  if(!ps.length) return null;
+  var y=-(TH+VG)*depth,items=[],x=0,cards=[];
+  ps.forEach(function(q){seen[q.id]=1;});
+  ps.forEach(function(q,i){
+    if(i) x+=SG;
+    var up=ancBlock(q.id,depth+1,seen),w=Math.max(TW,up?up.w:0),cx=up?up.join.x:w/2;
+    if(up) up.items.forEach(function(it){var c=Object.assign({},it);c.x+=x;items.push(c);});
+    var cl=x+cx-TW/2;items.push({t:'card',id:q.id,x:cl,y:y});cards.push(cl);
+    if(up) joinDown(items,up.join.x+x,up.join.y,x+cx,y,0);
+    x+=w;
+  });
+  var join;
+  if(cards.length===2){
+    var a=cards[0]+TW,b=cards[1],ly=y+TH/2,m=marOf(ps[0].id,ps[1].id);
+    items.push({t:'h',x:a,y:ly,w:b-a,cls:'mar'+(m&&m.divorced?' ended':'')});
+    var rx=(a+b)/2;items.push(ringItem(m,rx,ly));join={x:rx,y:ly};
+  } else join={x:cards[0]+TW/2,y:y+TH};
+  return {w:x,items:items,join:join};
+}
+/* the line from the parents down to a child's card: straight, or with a step when they are not above it */
+function joinDown(items,jx,jy,cx,cy,k){
+  if(Math.abs(jx-cx)<1){items.push({t:'v',x:jx,y:jy,h:cy-jy});return;}
+  var my=cy-VG/2+(k||0)*8;
+  items.push({t:'v',x:jx,y:jy,h:my-jy});
+  items.push({t:'h',x:Math.min(jx,cx),y:my,w:Math.abs(jx-cx)});
+  items.push({t:'v',x:cx,y:my,h:cy-my});
+}
+/* Add the ancestors above the couple at the top of a tree. L is the usual tree (or just the couple's row);
+   its cards for the couple are at y = 0. Everything is shifted so the result starts at 0,0 again. */
+function addAncestors(L,root){
+  var chain=chainOf(root,{}),seen={};chain.forEach(function(id){seen[id]=1;});
+  var top={};L.items.forEach(function(it){if(it.t==='card'&&!it.ghost&&chain.indexOf(it.id)>=0&&Math.abs(it.y)<1) top[it.id]=it;});
+  var blocks=[];chain.forEach(function(id){if(!top[id]) return;var b=ancBlock(id,1,seen);if(b) blocks.push({id:id,b:b});});
+  if(!blocks.length) return L;
+  /* each block as close as it can be to straight above its person, left to right without overlapping */
+  var items=L.items.slice(),end=-Infinity;
+  blocks.forEach(function(o){o.x=Math.max(top[o.id].x+TW/2-o.b.join.x,end+SG);end=o.x+o.b.w;});
+  /* if they had to be pushed right, centre the pushing over the couple */
+  var want=blocks.reduce(function(t,o){return t+(top[o.id].x+TW/2-o.b.join.x-o.x);},0)/blocks.length;
+  blocks.forEach(function(o,k){
+    o.x+=want;
+    o.b.items.forEach(function(it){var c=Object.assign({},it);c.x+=o.x;items.push(c);});
+    joinDown(items,o.b.join.x+o.x,o.b.join.y,top[o.id].x+TW/2,0,blocks.length>1?k-(blocks.length-1)/2:0);
+  });
+  var minX=0,minY=0,maxX=L.w;
+  items.forEach(function(it){
+    var x0=it.t==='card'?it.x:it.t==='ring'?it.x-20:it.x,x1=it.t==='card'?it.x+TW:it.t==='h'?it.x+it.w:it.t==='ring'?it.x+20:it.x;
+    var y0=it.t==='ring'?it.y-30:it.y;
+    if(x0<minX) minX=x0;if(x1>maxX) maxX=x1;if(y0<minY) minY=y0;
+  });
+  items.forEach(function(it){it.x-=minX;it.y-=minY;});
+  return {w:maxX-minX,h:L.h-minY,items:items};
+}
+/* "Up from here": just the couple's row, with their parents above. */
+function coupleRow(root){
+  var chain=chainOf(root,{}),items=[],x=0;
+  chain.forEach(function(id,i){
+    if(i){
+      var a=x,b=x+SG,m=marOf(chain[i-1],id);
+      items.push({t:'h',x:a,y:TH/2,w:SG,cls:'mar'+(m&&m.divorced?' ended':'')});items.push(ringItem(m,(a+b)/2,TH/2));x=b;
+    }
+    items.push({t:'card',id:id,x:x,y:0});x+=TW;
+  });
+  return {w:x,h:TH,items:items};
+}
 function treeMarkup(root,pdf){
   if(ui.treeLayout==='olive'){var om=oliveMarkup(root,pdf);if(om) return om;}
   if(ui.treeLayout==='outline') return '<div class="ftree otree'+(ui.calMode==='heb'?' rtl':'')+'">'+outlineParts(root,pdf).join('')+'</div>';
@@ -2912,6 +3019,8 @@ function treeMarkup(root,pdf){
   if(fm){FORCEG=fm;try{R1=run();}finally{FORCEG=null;}}
   COPYWITH=null;
   var L=R1[0],TP=R1[1],placed={},h='';
+  if(ui.treeDir==='up'){L=addAncestors(coupleRow(root),root);TP={};}
+  else if(ui.treeDir==='both') L=addAncestors(L,root);
   /* The real card of someone who also has a linked copy (or whose parents' branch is closed) links back. */
   var cards={},copies={},notes={};
   L.items.forEach(function(it){if(it.t==='card'){if(it.ghost) copies[realId(it.id)]=1;else cards[it.id]=1;}});
@@ -2963,6 +3072,11 @@ function viewTree(){
   h+='</select></label><button class="btn sm m-only tree-opts-btn" data-act="tree-opts" aria-expanded="'+!!ui.treeOpts+'">Options '+(ui.treeOpts?'▴':'▾')+'</button><div class="tree-more'+(ui.treeOpts?' open':'')+'"><label for="tree-layout">Layout <select class="sel" id="tree-layout" data-act-change="tree-layout">';
   TREE_LAYOUTS.forEach(function(o){h+='<option value="'+o[0]+'"'+(ui.treeLayout===o[0]?' selected':'')+'>'+o[1]+'</option>';});
   h+='</select></label>';
+  if(ui.treeLayout!=='olive'&&ui.treeLayout!=='outline'){
+    h+='<label for="tree-dir">Show <select class="sel" id="tree-dir" data-act-change="tree-dir">';
+    TREE_DIRS.forEach(function(o){h+='<option value="'+o[0]+'"'+(ui.treeDir===o[0]?' selected':'')+'>'+o[1]+'</option>';});
+    h+='</select></label>';
+  }
   if(ui.treeLayout!=='olive'){
     h+='<label for="tree-style">Style <select class="sel" id="tree-style" data-act-change="tree-style">';
     TREE_STYLES.forEach(function(o){h+='<option value="'+o[0]+'"'+(ui.treeStyle===o[0]?' selected':'')+'>'+o[1]+'</option>';});
@@ -2994,8 +3108,8 @@ function peopleSorted(){
   var q=ui.q.trim().toLowerCase();
   var list=data.people.filter(function(p){return !q||(fullName(p)+' '+hebName(p)).toLowerCase().indexOf(q)>=0;});
   var key={
-    name:function(p){return (p.first+' '+p.last).toLowerCase();},
-    last:function(p){return (p.last+' '+p.first).toLowerCase();},
+    name:function(p){return ((p.first||p.hebFirst)+' '+(p.last||p.hebLast)).toLowerCase();},
+    last:function(p){return ((p.last||p.hebLast)+' '+(p.first||p.hebFirst)).toLowerCase();},
     birthday:function(p){if(p.deceased||!p.birth) return 'z';return pad(nextGreg(p.birth)-TODAY,6);},
     age:function(p){return p.birth&&!p.birthNoYear?p.birth:'9999';}
   }[ui.sort]||function(p){return p.first;};
@@ -3014,7 +3128,7 @@ function peopleCards(){
     var gc=genCounts(p.id),line=lifeLine(p),hn=hebNameZl(p);
     var sp=spousesOf(p.id).filter(function(s){return !s.m.divorced;}).map(function(s){return primaryText(P(s.pid));}).concat(soloOf(p.id).filter(function(m){return !m.divorced&&soloName(m);}).map(soloName));
     var h='<button class="pcard" data-act="open" data-pid="'+esc(p.id)+'"><span class="pn">'+nameHTML(p,true)+'</span>';
-    if(hn) h+='<span class="ph">'+esc(fullName(p))+'</span>';
+    if(hn&&hasEn(p)) h+='<span class="ph">'+esc(fullName(p))+'</span>';
     if(line) h+='<span class="pl">'+esc(line)+'</span>';
     if(p.deceased&&parseISO(p.death)) h+='<span class="pl"><bdi dir="rtl" lang="he">יארצייט '+esc(fmtHe(hebOf(p.death,p.deathSunset),false))+'</bdi></span>';
     if(sp.length) h+='<span class="pl">Married to <bdi>'+esc(sp.join(', '))+'</bdi></span>';
@@ -3034,6 +3148,54 @@ function dateBlock(iso,sunset,noYear){
   return esc(fmtG(a,{wd:true}))+'<span class="alt">'+esc(fmtH(h))+' · '+heSpan(h)+(sunset?' · after sunset':'')+'</span>';
 }
 function nextBlock(a){return esc(fmtG(a,{wd:true,yr:false}))+' · '+rel(a);}
+/* A person's children, with "Change order" when some have no birthday (the app can't order those by age).
+   In that mode the children without a birthday get a handle to drag them and arrows to move them;
+   those with a birthday stay where their date puts them. */
+function kidsBlock(pid,grp,ids){
+  var undated=ids.filter(function(id){return !parseISO(P(id).birth);});
+  var can=editable()&&ids.length>1&&undated.length>0;
+  var on=can&&ui.kidOrd&&ui.kidOrd.pid===pid&&ui.kidOrd.grp===String(grp);
+  if(!on) return chipsFor(ids,ageNote)+(can?'<button class="btn sm ghost kord-btn" data-act="kid-order" data-pid="'+esc(pid)+'" data-g="'+esc(String(grp))+'">Change order</button>':'');
+  var h='<ol class="kord" data-pid="'+esc(pid)+'" data-g="'+esc(String(grp))+'">';
+  ids.forEach(function(id,i){
+    var q=P(id),dated=!!parseISO(q.birth);
+    h+='<li class="kord-row'+(dated?' fixed':'')+'" data-id="'+esc(id)+'">'+(dated?'<span class="kord-h off" title="Placed by birthday">•</span>':'<span class="kord-h" title="Drag to move" aria-hidden="true">⠿</span>')+'<span class="kord-n">'+nameHTML(q)+(dated?' <small>'+esc(fmtG(isoAbs(q.birth)))+'</small>':'')+'</span>';
+    if(!dated) h+='<span class="kord-b"><button class="icon-btn" data-act="kid-move" data-id="'+esc(id)+'" data-d="-1" aria-label="Move up"'+(i?'':' disabled')+'>↑</button><button class="icon-btn" data-act="kid-move" data-id="'+esc(id)+'" data-d="1" aria-label="Move down"'+(i<ids.length-1?'':' disabled')+'>↓</button></span>';
+    h+='</li>';
+  });
+  return h+'</ol><p class="note" style="margin:6px 0 0">Drag the children without a birthday into their order, or use the arrows. Those with a birthday are placed by date. <button class="btn sm primary" data-act="kid-order-done">Done</button></p>';
+}
+/* Save the order shown in the list: each child without a birthday keeps its place. */
+function setKidOrder(ids){
+  ids.forEach(function(id,i){var q=P(id);if(!q) return;if(parseISO(q.birth)) delete q.ord;else q.ord=i;});
+  markDirty();renderDrawer();
+}
+function kidMove(id,d){
+  var ol=$('.kord');if(!ol) return;
+  var ids=[].map.call(ol.querySelectorAll('.kord-row'),function(li){return li.dataset.id;}),i=ids.indexOf(id),j=i+d;
+  if(i<0||j<0||j>=ids.length) return;
+  ids.splice(i,1);ids.splice(j,0,id);setKidOrder(ids);
+}
+/* Dragging by the handle (mouse, pen or finger). */
+var kdrag=null;
+document.addEventListener('pointerdown',function(e){
+  var hd=e.target.closest&&e.target.closest('.kord-h:not(.off)');if(!hd) return;
+  var li=hd.closest('.kord-row'),ol=li.parentNode;e.preventDefault();
+  kdrag={li:li,ol:ol,id:li.dataset.id,y0:e.clientY};li.classList.add('dragging');
+  try{hd.setPointerCapture(e.pointerId);}catch(x){}
+});
+document.addEventListener('pointermove',function(e){
+  if(!kdrag) return;e.preventDefault();
+  var rows=[].slice.call(kdrag.ol.querySelectorAll('.kord-row')).filter(function(r){return r!==kdrag.li;});
+  var before=null;for(var i=0;i<rows.length;i++){var r=rows[i].getBoundingClientRect();if(e.clientY<r.top+r.height/2){before=rows[i];break;}}
+  if(before) kdrag.ol.insertBefore(kdrag.li,before);else kdrag.ol.appendChild(kdrag.li);
+});
+function kdragEnd(){
+  if(!kdrag) return;var ol=kdrag.ol;kdrag.li.classList.remove('dragging');kdrag=null;
+  setKidOrder([].map.call(ol.querySelectorAll('.kord-row'),function(li){return li.dataset.id;}));
+}
+document.addEventListener('pointerup',kdragEnd);
+document.addEventListener('pointercancel',kdragEnd);
 function chipsFor(ids,note){
   if(!ids.length) return '<span class="note">None listed</span>';
   return '<div class="pchips">'+ids.map(function(id){var p=P(id);return '<button class="pchip" data-act="open" data-pid="'+esc(id)+'">'+nameHTML(p,true)+(note&&note(p)?' <small>'+esc(note(p))+'</small>':'')+'</button>';}).join('')+'</div>';
@@ -3042,7 +3204,7 @@ function drawerView(p){
   var h='',pr=parentsOf(p),hn=hebNameZl(p);
   var parNames=[pr.father,pr.mother].filter(Boolean).map(function(x){return nameHTML(x);});
   h+='<header class="dh"><div><h2>'+nameHTML(p,true)+'</h2>';
-  if(hn) h+='<p class="dheb">'+esc(fullName(p))+'</p>';
+  if(hn&&hasEn(p)) h+='<p class="dheb">'+esc(fullName(p))+'</p>';
   if(parNames.length) h+='<p class="rel">'+esc(childWord(p)+' of ')+parNames.join(' & ')+'</p>';
   h+='</div><button class="icon-btn" data-act="drawer-close" aria-label="Close">×</button></header><!--actions--><div class="dbody">';
   h+='<section class="dsec"><h4>Dates</h4><div class="facts">';
@@ -3091,8 +3253,8 @@ function drawerView(p){
   if(gorder.length>1){
     var rank=function(o){var i=sp.map(function(s){return s.pid;}).indexOf(o);return i<0?99:i;};
     gorder.sort(function(a,b){return rank(a)-rank(b);});
-    gorder.forEach(function(o){h+='<div class="rl"><span>'+(o?'Children with '+nameHTML(P(o)):'Other children')+'</span><div>'+chipsFor(grp[o],ageNote)+'</div></div>';});
-  } else h+='<div class="rl"><span>Children</span><div>'+chipsFor(kids,ageNote)+'</div></div>';
+    gorder.forEach(function(o){h+='<div class="rl"><span>'+(o?'Children with '+nameHTML(P(o)):'Other children')+'</span><div>'+kidsBlock(p.id,o,grp[o])+'</div></div>';});
+  } else h+='<div class="rl"><span>Children</span><div>'+kidsBlock(p.id,'*',kids)+'</div></div>';
   var gk=[];kids.forEach(function(k){kidsOf(k).forEach(function(g){if(gk.indexOf(g)<0) gk.push(g);});});
   if(gk.length) h+='<div class="rl"><span>Grandchildren</span><div>'+chipsFor(gk.sort(byBirth),ageNote)+'</div></div>';
   h+='</section>';
@@ -3107,6 +3269,7 @@ function drawerView(p){
   var a='';
   if(editable()) a+='<button class="btn sm primary" data-act="edit" data-pid="'+esc(p.id)+'">Edit</button>';
   a+='<button class="btn sm" data-act="show-tree" data-pid="'+esc(p.id)+'">Show in family tree</button>';
+  if(p.parents.some(function(x){return P(x);})) a+='<button class="btn sm" data-act="tree-up" data-pid="'+esc(p.id)+'" title="Their parents, grandparents and further up, on both sides">Show their ancestors</button>';
   if(kidsOf(p.id).length||spousesOf(p.id).length) a+='<button class="btn sm" data-act="tree-here" data-pid="'+esc(p.id)+'" title="Only this person, their spouse and their descendants — handy for printing one branch">Start tree from here</button>';
   if(editable()){
     if(sp.length<=1) a+='<button class="btn sm" data-act="add-rel" data-r="child" data-pid="'+esc(p.id)+'"'+(sp[0]?' data-sp="'+esc(sp[0].pid)+'"':'')+'>Add child</button>';
@@ -3139,7 +3302,7 @@ function draftFrom(p){
 }
 function personOptions(sel,excl,gender){
   var list=data.people.filter(function(p){return p.id!==excl&&(!gender||p.gender===gender||!p.gender||p.id===sel);}).sort(function(a,b){return primaryText(a).localeCompare(primaryText(b));});
-  return '<option value="">— Not in the list —</option>'+list.map(function(p){var b=parseISO(p.birth);return '<option value="'+esc(p.id)+'"'+(p.id===sel?' selected':'')+'>'+esc(primaryText(p)+(hebName(p)?' — '+fullName(p):'')+(b&&!p.birthNoYear?' ('+b.y+')':''))+'</option>';}).join('');
+  return '<option value="">— Not in the list —</option>'+list.map(function(p){var b=parseISO(p.birth);return '<option value="'+esc(p.id)+'"'+(p.id===sel?' selected':'')+'>'+esc(primaryText(p)+(hebName(p)&&hasEn(p)?' — '+fullName(p):'')+(b&&!p.birthNoYear?' ('+b.y+')':''))+'</option>';}).join('');
 }
 function spouseOptions(sel,excl,myGender){
   var want=myGender==='m'?'f':myGender==='f'?'m':'';
@@ -3230,11 +3393,12 @@ function syncDraft(){
 function applyDraft(){
   syncDraft();
   var d=drawer.draft;
-  if(!d.first.trim()&&!d.last.trim()){drawer.err='Add at least a first or last name.';drawer.keepScroll=true;renderDrawer();return;}
+  if(!d.first.trim()&&!d.last.trim()&&!d.hebFirst.trim()&&!d.hebLast.trim()){drawer.err='Add a name — in English or in Hebrew.';drawer.keepScroll=true;renderDrawer();return;}
   if(!d.gender){drawer.err='Choose male or female.';drawer.keepScroll=true;renderDrawer();return;}
   var isNew=!d.id,id=d.id||uid('p');
   var par=[d.father,d.mother].filter(function(x,i,a){return x&&x!==id&&a.indexOf(x)===i;});
   var p=normPerson({id:id,first:d.first.trim(),last:d.last.trim(),gender:d.gender,hebFirst:d.hebFirst.trim(),hebLast:d.hebLast.trim(),maiden:d.gender==='m'?'':String(d.maiden||'').trim(),hebMaiden:d.gender==='m'?'':String(d.hebMaiden||'').trim(),fatherHeb:d.father?'':d.fatherHeb.trim(),motherHeb:d.mother?'':d.motherHeb.trim(),birth:d.birth,birthSunset:d.birthSunset,birthNoYear:d.birthNoYear,hideAge:!!d.hideAge,deceased:d.deceased,death:d.deceased?d.death:'',deathSunset:d.deceased&&d.deathSunset,parents:par,others:d.others.filter(function(o){return o.date||o.title.trim();}).map(function(o){return {title:o.title.trim(),date:o.date,sunset:o.sunset};}),phone:d.phone.trim(),email:d.email.trim(),notes:d.notes});
+  if(!isNew){var was=P(id);if(was&&typeof was.ord==='number'&&!parseISO(p.birth)) p.ord=was.ord;}
   if(isNew) data.people.push(p);
   else data.people[data.people.findIndex(function(x){return x.id===id;})]=p;
   var keep={};
@@ -3414,7 +3578,18 @@ var PX_CSS='.px{--bg:#F1F3EF;--surface:#FFFFFF;--surface-2:#E7EBE5;--ink:#19222D
 '.px-mini .dd small{display:block;font-size:7.5px;color:#77818D}'+
 '.px-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:10.5px;color:#46515E;margin-top:10px}'+
 '.px-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}';
-function loadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('Could not load '+src));};document.head.appendChild(s);});}
+var EMB=null;
+function embedded(attr,key){
+  if(!EMB){EMB={lib:{},vf:{}};[].forEach.call(document.querySelectorAll('script[data-lib],script[data-vf]'),function(e){if(e.dataset.lib) EMB.lib[e.dataset.lib]=e;else EMB.vf[e.dataset.vf]=e;});}
+  return EMB[attr][key]||null;
+}
+var LIBURL={};
+function libUrl(u){
+  var e=embedded('lib',u);if(!e) return u;
+  if(!LIBURL[u]){var b=atob(e.textContent.trim()),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i);LIBURL[u]=URL.createObjectURL(new Blob([a],{type:'text/javascript'}));}
+  return LIBURL[u];
+}
+function loadScript(src){src=libUrl(src);return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('Could not load '+src));};document.head.appendChild(s);});}
 function loadLibs(){
   var p=Promise.resolve();
   if(!window.html2canvas) p=p.then(function(){return loadScript(LIB_H2C);});
@@ -3519,7 +3694,7 @@ function exportSpec(kind){
   } else if(kind==='people'){
     /* the directory: the chosen family, sorted as chosen, with the columns the options ask for */
     var set=wp?whoSet(wp.id):null,list=data.people.filter(function(p){return !set||set[p.id];});
-    var key=function(p){return o.sort==='first'?(p.first+' '+p.last):(p.last+' '+p.first);};
+    var key=function(p){var fi=p.first||p.hebFirst,la=p.last||p.hebLast;return o.sort==='first'?(fi+' '+la):(la+' '+fi);};
     var p0=function(p){return parseISO(p.birth)?isoAbs(p.birth):9e9;};
     list.sort(o.sort==='birth'?function(a,b){return p0(a)-p0(b);}:function(a,b){var x=key(a).toLowerCase(),y=key(b).toLowerCase();return x<y?-1:x>y?1:0;});
     var cols=[['Name','1.35fr']].concat(o.en?[['English name','1.4fr']]:[],o.bday?[['Born','1.25fr']]:[],[['Age','.6fr'],['Married to','1.35fr']],o.counts?[['Children','.55fr'],['Grandchildren','.65fr']]:[]);
@@ -3533,7 +3708,7 @@ function exportSpec(kind){
       var wed=function(m){var md=parseISO(m.date);if(!o.anniv||!md||m.divorced) return '';return ' · '+(o.greg||!o.heb?'<bdi dir="ltr">'+fmtG(isoAbs(m.date))+'</bdi>':'<span class="he" dir="rtl" lang="he">'+esc(fmtHe(hebOf(m.date,m.sunset)))+'</span>');};
       var sp=spousesOf(p.id).map(function(s){return '<bdi>'+esc(primaryText(P(s.pid)))+'</bdi>'+(s.m.divorced?' <bdi dir="ltr">(div.)</bdi>':'')+wed(s.m);}).concat(soloOf(p.id).filter(function(m){return soloName(m);}).map(function(m){return '<bdi>'+esc(soloName(m))+'</bdi>'+(m.divorced?' <bdi dir="ltr">(div.)</bdi>':'')+wed(m);})).join(', ');
       var cells=['<span class="n">'+nameHTML(p,true)+(p.phone?'<br><span style="font-weight:400;color:#77818D">'+esc(p.phone)+'</span>':'')+'</span>'];
-      if(o.en) cells.push('<span>'+(hebName(p)?esc(fullName(p)):'')+'</span>');
+      if(o.en) cells.push('<span>'+(hebName(p)&&hasEn(p)?esc(fullName(p)):'')+'</span>');
       if(o.bday) cells.push('<span>'+born+'</span>');
       cells.push('<span>'+age+'</span>','<span>'+sp+'</span>');
       if(o.counts) cells.push('<span>'+(gc[0]||0)+'</span>','<span>'+grandTotal(gc)+'</span>');
@@ -3710,6 +3885,11 @@ var VFONTS={assistant:['assistant',[200,300,400,500,600,700,800]],'frank ruhl li
 var VFC={};  /* font files already downloaded (kept for the next PDF): key → a promise of base64, or of false */
 function vfB64(buf){var s='',b=new Uint8Array(buf);for(var i=0;i<b.length;i+=0x8000) s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s);}
 function vfLoad(key){
+  if(EMB||document.querySelector('script[data-vf]')){
+    var e=embedded('vf',key);
+    if(!e){var p0=key.split('|'),best=null;Object.keys(EMB.vf).forEach(function(k){var q=k.split('|');if(q[0]===p0[0]&&q[1]===p0[1]&&(!best||Math.abs(q[2]-p0[2])<Math.abs(best.split('|')[2]-p0[2]))) best=k;});e=best&&EMB.vf[best];}
+    if(e) return Promise.resolve(e.textContent.trim());
+  }
   if(!VFC[key]){var p=key.split('|');VFC[key]=fetch(VF_URL+p[0]+'@latest/'+p[1]+'-'+p[2]+'-normal.ttf').then(function(r){if(!r.ok) throw new Error(r.status);return r.arrayBuffer();}).then(vfB64,function(){return false;});}
   return VFC[key];
 }
@@ -4087,7 +4267,7 @@ function vecPdf(V){
 function pdfPreviews(blob,width){
   var lib=window.pdfjsLib?Promise.resolve():loadScript(LIB_PDFJS);
   return lib.then(function(){
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc=LIB_PDFJS_W;
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=libUrl(LIB_PDFJS_W);
     return blob.arrayBuffer();
   }).then(function(buf){return window.pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;}).then(function(doc){
     var out=[],ch=Promise.resolve();
@@ -4166,7 +4346,7 @@ function whoPeople(cur){return data.people.filter(function(p){return kidsOf(p.id
 function whoListHTML(ppl,cur,q){
   var n=String(q||'').trim().toLowerCase().replace(/[\u0591-\u05C7]/g,''),list=n?ppl.filter(function(p){return [primaryText(p),fullName(p),hebName(p),p.maiden||'',p.hebMaiden||''].join(' ').toLowerCase().replace(/[\u0591-\u05C7]/g,'').indexOf(n)>=0;}):ppl;
   var item=function(v,label){return '<button type="button" role="option" data-act="who-pick" data-v="'+esc(v)+'" aria-selected="'+(v===cur)+'">'+label+'</button>';};
-  return (n?'':item('','Everyone'))+list.map(function(p){return item(p.id,'From <bdi>'+esc(primaryText(p))+'</bdi> down'+(p.hebFirst&&fullName(p)?' <small>'+esc(fullName(p))+'</small>':''));}).join('')+(n&&!list.length?'<p class="note">No one by that name.</p>':'');
+  return (n?'':item('','Everyone'))+list.map(function(p){return item(p.id,'From <bdi>'+esc(primaryText(p))+'</bdi> down'+(p.hebFirst&&hasEn(p)?' <small>'+esc(fullName(p))+'</small>':''));}).join('')+(n&&!list.length?'<p class="note">No one by that name.</p>':'');
 }
 function pChk(o,na,k,label){var dis=na[k];return '<label class="check'+(dis?' dis':'')+'"'+(dis?' title="'+esc(dis)+'"':'')+'><input type="checkbox" data-popt="'+k+'"'+(o[k]&&!dis?' checked':'')+(dis?' disabled':'')+'>'+(label||PLBL[k])+'</label>';}
 function naNote(na,keys){var n=keys.filter(function(k){return na[k];});return n.length?'<p class="note">'+n.map(function(k){return PLBL[k]+': '+na[k];}).join(' · ')+'</p>':'';}
@@ -4333,9 +4513,9 @@ function coupleText(e){
 function wallSegs(e){
   var p=P(e.pids[0]),segs=[];
   switch(e.kind){
-    case 'birthday':segs=segs.concat(nameSegs(p));if(PRN&&PRN.en&&hebName(p)) segs.push({t:' ('+fullName(p)+')'});if(e.n!=null&&!noAge(p)) segs.push({t:' · '+e.n});break;
+    case 'birthday':segs=segs.concat(nameSegs(p));if(PRN&&PRN.en&&hebName(p)&&hasEn(p)) segs.push({t:' ('+fullName(p)+')'});if(e.n!=null&&!noAge(p)) segs.push({t:' · '+e.n});break;
     case 'anniversary':segs.push({t:coupleText(e),b:true},{t:' · '+ord(e.n)});break;
-    case 'yahrzeit':segs=segs.concat(nameSegs(p,true));if(PRN&&PRN.en&&hebName(p)) segs.push({t:' ('+fullName(p)+')'});segs.push({t:' · '+ord(e.n)});break;
+    case 'yahrzeit':segs=segs.concat(nameSegs(p,true));if(PRN&&PRN.en&&hebName(p)&&hasEn(p)) segs.push({t:' ('+fullName(p)+')'});segs.push({t:' · '+ord(e.n)});break;
     default:segs.push({t:(e.title||'Anniversary')+' · '});segs=segs.concat(nameSegs(p));
   }
   /* the year it began, in brackets: (1978), or the Hebrew year for a Hebrew-calendar date */
@@ -4472,9 +4652,9 @@ function perpItems(o,heb){
 function perpSegs(e,heb){
   var p=P(e.pids[0]),segs=[];
   switch(e.kind){
-    case 'birthday':segs=segs.concat(nameSegs(p));if(PRN&&PRN.en&&hebName(p)) segs.push({t:' ('+fullName(p)+')'});break;
+    case 'birthday':segs=segs.concat(nameSegs(p));if(PRN&&PRN.en&&hebName(p)&&hasEn(p)) segs.push({t:' ('+fullName(p)+')'});break;
     case 'anniversary':segs.push({t:coupleText(e),b:true});break;
-    case 'yahrzeit':segs=segs.concat(nameSegs(p,true));if(PRN&&PRN.en&&hebName(p)) segs.push({t:' ('+fullName(p)+')'});break;
+    case 'yahrzeit':segs=segs.concat(nameSegs(p,true));if(PRN&&PRN.en&&hebName(p)&&hasEn(p)) segs.push({t:' ('+fullName(p)+')'});break;
     default:segs.push({t:(e.title||'Anniversary')+' · '});segs=segs.concat(nameSegs(p));
   }
   return segs;
@@ -4652,7 +4832,7 @@ window.flMakePdf=makePdf;
    accounts stored in the site's private database. A site can hold several family trees: each person has
    one login and a role (viewer or editor) in each tree they can open. Editors manage who can open their
    tree; the site owner can open every tree, start new ones and send invite links for starting one. */
-var WEB=!(window.claude&&typeof window.claude.use==='function');
+var WEB=!OFFLINE&&!(window.claude&&typeof window.claude.use==='function');
 var SITE_URL='https://family-luach-beta.vercel.app/';
 /* The old GitHub Pages address forwards to the Vercel site. */
 if(WEB&&/\.github\.io$/i.test(location.hostname)) location.replace(SITE_URL);
@@ -4894,6 +5074,7 @@ function sharingHTML(){
   return h;
 }
 function webFooter(){
+  if(OFFLINE) return '<footer class="webfoot"><span>Family Luach — offline</span><span class="sep">·</span><span>Saved in this browser on this computer. Export a file now and then to keep a copy.</span></footer>';
   if(!WEB) return '';
   var bits=['<span>Family Luach</span>'];
   if(web.state==='ready'&&web.me) bits.push('<span>Signed in as '+esc(web.me.name)+' · '+(web.me.owner?'Site owner':myRole()==='editor'?'Editor':(curTree()&&curTree().branch?'Viewer (one branch of the family)':'Viewer'))+'</span>','<button class="linkbtn" data-act="sign-out">Sign out</button>');
@@ -4943,7 +5124,7 @@ function gateHTML(){
 }
 /* Files to the viewer: Claude's download prompt inside Claude, an ordinary download on the website. */
 function saveFile(name,content,type){
-  if(!WEB) return window.claude.use('downloads').then(function(dl){if(!dl) throw {code:'unavailable'};return dl.save({filename:name,data:content});});
+  if(!WEB&&!OFFLINE) return window.claude.use('downloads').then(function(dl){if(!dl) throw {code:'unavailable'};return dl.save({filename:name,data:content});});
   var blob=content instanceof Blob?content:new Blob([content],{type:type||'application/octet-stream'});
   var u=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
@@ -4951,7 +5132,7 @@ function saveFile(name,content,type){
   return Promise.resolve({status:'saved'});
 }
 function exportData(){
-  var d=new Date(),name='Family Luach backup '+d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'.json';
+  var d=new Date(),name=(OFFLINE?String(data.meta.familyName||'Family').replace(/[\\/:*?"<>|]+/g,'').trim()+' - Family Luach ':'Family Luach backup ')+d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'.json';
   saveFile(name,JSON.stringify({app:'family-luach',v:1,exported:d.toISOString(),data:data},null,1),'application/json')
     .then(function(){toast('Data file saved.');},function(e){toast(e&&e.code==='declined'?'Download cancelled.':'Couldn’t save the data file.');});
 }
@@ -4985,6 +5166,7 @@ function buildHtml(d){
   return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<title>'+PAGE_TITLE+'</title>\n'+ICON_LINKS+'\n'+FONT_LINKS+'\n<style id="app-style">'+$('#app-style').textContent+'</style>\n</head>\n<body>\n<div id="app"></div>\n<div id="drawer-root"></div>\n<'+S+' type="application/json" id="family-data">'+json+'</'+S+'>\n<'+S+' type="text/plain" id="font-alef-regular">'+$('#font-alef-regular').textContent+'</'+S+'>\n<'+S+' type="text/plain" id="font-alef-bold">'+$('#font-alef-bold').textContent+'</'+S+'>\n<'+S+' id="app-script">'+$('#app-script').textContent+'</'+S+'>\n</body>\n</html>\n';
 }
 function save(){
+  if(OFFLINE){offSave();return;}
   if(WEB){if(!saving) webSave();return;}
   if(saving) return;
   if(!artNs){toast('Saving isn’t available in this view.');return;}
@@ -5055,6 +5237,12 @@ document.addEventListener('click',function(e){
     case 'acct-rm-no':ui.rmAsk=null;render();break;
     case 'acct-remove':acctRemove(+t.dataset.i);break;
     case 'export-data':exportData();break;
+    case 'import-new':var fn=$('#import-new-file');if(fn) fn.click();break;
+    case 'off-new':offNew();break;
+    case 'off-open':offOpen(t.dataset.id);break;
+    case 'off-del':ui.offDel=t.dataset.id;render();break;
+    case 'off-del-no':ui.offDel=null;render();break;
+    case 'off-del-yes':offDelete(t.dataset.id);break;
     case 'import-data':var fi=$('#import-file');if(fi) fi.click();break;
     case 'copy-url':
       var url=location.origin+location.pathname;
@@ -5118,6 +5306,7 @@ document.addEventListener('click',function(e){
       bw=$('#tree-wrap');if(bw){bw.scrollLeft=bl;bw.scrollTop=bt;}
       break;
     case 'tree-here':pickRoot(pid);setCalWho(pid);ui.zoomFit=true;ui.view='tree';lsSet('fl-view','tree');drawer=null;renderAll();window.scrollTo(0,0);break;
+    case 'tree-up':pickRoot(pid);setCalWho(pid);ui.treeDir='up';lsSet('fl-tdir','up');ui.view='tree';drawer=null;ui.zoomFit=true;renderAll();break;
     case 'zoom':
       var z=+t.dataset.z,tw=$('#tree-wrap');
       if(z===0){ui.zoomFit=true;sizeTree(true);}
@@ -5129,6 +5318,9 @@ document.addEventListener('click',function(e){
       break;
     case 'form-cancel':if(drawer.draft.id){drawer={mode:'view',pid:drawer.draft.id};renderDrawer();}else closeDrawer();break;
     case 'form-done':applyDraft();break;
+    case 'kid-order':ui.kidOrd={pid:t.dataset.pid,grp:t.dataset.g};renderDrawer();break;
+    case 'kid-order-done':ui.kidOrd=null;renderAll();break;
+    case 'kid-move':kidMove(t.dataset.id,+t.dataset.d);break;
     case 'new-person':if(!editable()) return;drawer={mode:'edit',draft:newDraft()};renderDrawer();break;
     case 'edit':if(!editable()) return;drawer={mode:'edit',draft:draftFrom(P(pid))};renderDrawer();break;
     case 'add-rel':
@@ -5217,6 +5409,7 @@ document.addEventListener('change',function(e){
   if(t.id==='f-father'||t.id==='f-mother'){refreshHebPreview();return;}
   if(/^m-sp-\d+$/.test(t.id)){var nm=$('#m-nm-'+t.id.slice(5));if(nm) nm.hidden=!!t.value;return;}
   if(t.id==='import-file'&&t.files&&t.files[0]){importData(t.files[0]);t.value='';return;}
+  if(t.id==='import-new-file'&&t.files&&t.files[0]){offImportNew(t.files[0]);t.value='';return;}
   if(t.dataset&&t.dataset.popt){var po2=popt(printKind()),pk=t.dataset.popt;po2[pk]=t.type==='checkbox'?t.checked:(pk==='split'?(+t.value||0):t.value);savePopt();if(pk==='who'||pk==='sort'||(pk==='paper'&&printKind()==='perp')) render();else schedulePreview();return;}
   if(t.dataset&&t.dataset.tpdf){var to=tpdf(),tk=t.dataset.tpdf;to[tk]=t.type==='checkbox'?t.checked:(tk==='split'?(+t.value||0):t.value);lsSet('fl-tpdf',to);if(ui.pdfMenu) schedulePreview();return;}
   var a=t.dataset&&t.dataset.actChange;
@@ -5227,8 +5420,10 @@ document.addEventListener('change',function(e){
   if(a==='print-what'){var w=t.value;if(/^(month|year|wall|perp|spiral)$/.test(w)){ui.printTab='calendar';ui.calKind=w;}else ui.printTab=w;render();}
   if(a==='wall-size'){lsSet('fl-wall',t.value);render();}
   if(a==='tree-switch'){switchTree(t.value);return;}
+  if(a==='off-switch'){offOpen(t.value);return;}
   if(a==='acct-branch'){acctBranch(+t.dataset.i,t.value);return;}
   if(a==='tree-style'){ui.treeStyle=t.value;lsSet('fl-tstyle',t.value);ui.zoomFit=true;render();}
+  if(a==='tree-dir'){ui.treeDir=t.value;lsSet('fl-tdir',t.value);ui.zoomFit=true;render();}
   if(a==='tree-layout'){ui.treeLayout=t.value;lsSet('fl-tlayout',t.value);ui.zoomFit=true;if(ui.popt&&ui.popt.tree&&!ui.areaSel){delete ui.popt.tree.area;savePopt();}render();}
   if(a==='sort'){ui.sort=t.value;lsSet('fl-sort',ui.sort);$('#people-grid').innerHTML=peopleCards();}
 });
@@ -5347,7 +5542,96 @@ function topAncestor(id){
 }
 
 try{var rv=sessionStorage.getItem('fl-restore-view');if(rv){ui.view=rv;sessionStorage.removeItem('fl-restore-view');}}catch(e){}
-if(WEB) webBoot(); else render();
+/* ---------- Offline: family trees kept in this browser ----------
+   flo-trees: [{id, name}] · flo-data:<id>: one tree's data · flo-cur: the tree open last. */
+var OFF={cur:null};
+function offList(){var l=lsGet('flo-trees',[]);return Array.isArray(l)?l:[];}
+function offSetList(l){lsSet('flo-trees',l);}
+function offStore(id,d){localStorage.setItem('flo-data:'+id,JSON.stringify(d));}
+function offOpen(id){
+  if(dirty){toast('Save or discard your changes before opening another family tree.');render();return;}
+  var raw=null;try{raw=localStorage.getItem('flo-data:'+id);}catch(e){}
+  if(!raw){toast('That family tree isn’t on this computer any more.');return;}
+  saved=normalize(JSON.parse(raw));data=JSON.parse(JSON.stringify(saved));reindex();dirty=false;
+  OFF.cur=id;lsSet('flo-cur',id);PKEY='family-luach-pending:off:'+id;
+  ui.treeRoot=null;ui.treeOpen={};drawer=null;ui.panel=null;ui.offDel=null;
+  restorePending();renderAll();
+}
+function offSave(){
+  try{
+    var l=offList();
+    if(!OFF.cur){OFF.cur=uid('t');PKEY='family-luach-pending:off:'+OFF.cur;}
+    data.meta.example=false;
+    offStore(OFF.cur,data);
+    var e=l.filter(function(t){return t.id===OFF.cur;})[0];
+    if(e) e.name=data.meta.familyName;else l.push({id:OFF.cur,name:data.meta.familyName});
+    offSetList(l);lsSet('flo-cur',OFF.cur);
+    saved=JSON.parse(JSON.stringify(data));dirty=false;try{sessionStorage.removeItem(PKEY);}catch(e){}
+    renderAll();toast('Saved on this computer.');
+  }catch(e){toast('Couldn’t save — this browser has no room left. Export a file to keep your changes.');}
+}
+function offNew(){
+  if(dirty){toast('Save or discard your changes first.');return;}
+  var id=uid('t'),d=normalize({meta:{familyName:'New family'},people:[],marriages:[]});
+  try{offStore(id,d);var l=offList();l.push({id:id,name:d.meta.familyName});offSetList(l);}catch(e){toast('Couldn’t make a new tree — this browser has no room left.');return;}
+  offOpen(id);ui.panel='settings';ui.setTab='family';render();toast('New family tree — give it a name, then add people.');
+}
+function offImportNew(file){
+  if(dirty){toast('Save or discard your changes first.');return;}
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var j=JSON.parse(r.result),d=j&&j.data&&j.data.people?j.data:j;
+      if(!d||!Array.isArray(d.people)) throw new Error('not a data file');
+      d=normalize(d);d.meta.example=false;
+      var id=uid('t');offStore(id,d);var l=offList();l.push({id:id,name:d.meta.familyName});offSetList(l);
+      offOpen(id);toast('Imported '+d.meta.familyName+' — '+d.people.length+' people.');
+    }catch(e){toast('That file isn’t a Family Luach data file.');}
+  };
+  r.readAsText(file);
+}
+function offDelete(id){
+  try{localStorage.removeItem('flo-data:'+id);}catch(e){}
+  offSetList(offList().filter(function(t){return t.id!==id;}));ui.offDel=null;
+  if(OFF.cur===id){dirty=false;OFF.cur=null;var l=offList();if(l.length){offOpen(l[0].id);return;}saved=readData();data=JSON.parse(JSON.stringify(saved));reindex();ui.treeRoot=null;drawer=null;}
+  render();toast('Family tree deleted from this computer.');
+}
+function offSwitchHTML(){
+  var h='<select class="sel tree-switch" id="off-switch" data-act-change="off-switch" aria-label="Family tree">';
+  if(!OFF.cur) h+='<option value="" selected>'+esc(data.meta.familyName)+'</option>';
+  offList().forEach(function(t){h+='<option value="'+esc(t.id)+'"'+(t.id===OFF.cur?' selected':'')+'>'+esc(t.id===OFF.cur?data.meta.familyName:t.name)+'</option>';});
+  return h+'</select>';
+}
+function offTreesHTML(){
+  var l=offList(),h='<p class="lead">The family trees kept in this browser on this computer. Open one to see and change it.</p>';
+  if(l.length){
+    h+='<div class="acct-list">';
+    l.forEach(function(t){
+      var cur=t.id===OFF.cur,n=0;try{n=JSON.parse(localStorage.getItem('flo-data:'+t.id)||'{}').people.length||0;}catch(e){}
+      h+='<div class="acct"><div class="acct-who"><b>'+esc(cur?data.meta.familyName:t.name)+'</b><span class="note">'+n+' people'+(cur?' · open now':'')+'</span></div><div class="row">';
+      if(ui.offDel===t.id) h+='<div class="confirm">Delete '+esc(t.name)+' from this computer? It can’t be undone unless you exported it. <button class="btn sm danger" data-act="off-del-yes" data-id="'+esc(t.id)+'">Delete</button><button class="btn sm ghost" data-act="off-del-no">Keep</button></div>';
+      else h+=(cur?'':'<button class="btn sm" data-act="off-open" data-id="'+esc(t.id)+'">Open</button>')+'<button class="btn sm ghost" data-act="off-del" data-id="'+esc(t.id)+'">Delete</button>';
+      h+='</div></div>';
+    });
+    h+='</div>';
+  } else h+='<p class="note">None saved yet. The example family is showing; press Save after you change it, or start a new tree.</p>';
+  h+='<div class="sec"><div class="row"><button class="btn sm primary" data-act="off-new">Start a new family tree</button><button class="btn sm" data-act="import-new">Import a tree file…</button><input type="file" id="import-new-file" accept=".json,application/json" hidden></div><p class="note">An imported file becomes a new family tree here; the others stay as they are.</p></div>';
+  return h;
+}
+function offBackupHTML(){
+  var h='<h3>Export &amp; import</h3><p class="lead">Your family trees are kept only in this browser on this computer. Export a file to keep a copy, or to open the tree on another computer, in this offline app or on the family website.</p>';
+  h+='<div class="sec"><b>Export this family tree</b><p>Saves everyone in '+esc(data.meta.familyName)+', their dates and marriages as one file.</p><div class="row"><button class="btn sm primary" data-act="export-data">Export a file</button></div></div>';
+  h+='<div class="sec"><b>Import a tree file as a new family tree</b><p>Adds it here next to your other trees.</p><div class="row"><button class="btn sm" data-act="import-new">Import as a new tree…</button><input type="file" id="import-new-file" accept=".json,application/json" hidden></div></div>';
+  h+='<div class="sec"><b>Replace this family tree with a file</b><p>Replaces '+esc(data.meta.familyName)+' with the file’s family. You can still discard it before saving.</p><div class="row"><button class="btn sm" data-act="import-data">Import and replace…</button><input type="file" id="import-file" accept=".json,application/json" hidden></div></div>';
+  return h;
+}
+function offBoot(){
+  canWrite=true;
+  var l=offList(),want=lsGet('flo-cur',''),t=l.filter(function(x){return x.id===want;})[0]||l[0];
+  if(t){try{var raw=localStorage.getItem('flo-data:'+t.id);if(raw){saved=normalize(JSON.parse(raw));data=JSON.parse(JSON.stringify(saved));OFF.cur=t.id;}}catch(e){}}
+  PKEY='family-luach-pending:off:'+(OFF.cur||'new');reindex();restorePending();render();
+}
+if(OFFLINE) offBoot(); else if(WEB) webBoot(); else render();
 
 /* Light up editing once the viewer tells us this person can write. */
 (function(){

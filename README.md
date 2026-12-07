@@ -44,6 +44,19 @@ switch between them with the menu at the top of the page.
   personal is in this repository. `fl:data` holds the single-family data from before trees existed and
   is kept as a backup.
 
+## Offline version
+
+`offline.html` is the same app as one file that needs no internet and no sign-in. Open it in a browser
+(double-click it, or download it from https://family-luach-beta.vercel.app/offline.html).
+
+- Family trees are kept in that browser on that computer. **Settings → Family trees** starts a new tree,
+  opens or deletes one, and imports a tree file as a new tree.
+- **Settings → Export & import** saves the open tree as a file, or replaces it with a file. The files are the
+  same as the website's backup files, so a tree can move between the website and the offline version.
+- Clearing the browser's data removes the trees kept in it: export a file now and then.
+- The PDF libraries and fonts are inside the file (see `tools/vendor/README.txt` for their licences).
+- It is rebuilt with the website by `node tools/build.js`.
+
 ## Changing the app
 
 - Source: `src/app.html` (the same code also runs as the Claude artifact).

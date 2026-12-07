@@ -23,3 +23,39 @@ fs.writeFileSync(path.join(root,'.nojekyll'),'');
 const built=JSON.parse(html.match(DATA_RE)[2]);
 if(!built.meta.example) throw new Error('index.html is not carrying the example data');
 console.log('index.html written:',Math.round(html.length/1024)+' KB,',built.people.length,'example people');
+
+/* ---------- offline.html: the same app with no sign-in and no server ----------
+   Family trees are kept in the browser; each can be exported to a file and imported again.
+   The PDF libraries and the page's fonts are carried inside the file, so nothing comes from the internet. */
+const V=path.join(__dirname,'vendor');
+const LIBS={
+  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js':'html2canvas.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js':'jspdf.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js':'svg2pdf.umd.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'pdf.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'pdf.worker.min.js'
+};
+const RANGE={hebrew:'U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F',
+  latin:'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'};
+const FAMS={assistant:'Assistant','frank-ruhl-libre':'Frank Ruhl Libre'};
+let css='',vf='';
+fs.readdirSync(V).filter(n=>/\.ttf$/.test(n)).sort().forEach(n=>{
+  const m=/^(.+)-(hebrew|latin)-(\d+)\.ttf$/.exec(n);if(!m) return;
+  const b64=fs.readFileSync(path.join(V,n)).toString('base64');
+  css+="@font-face{font-family:'"+FAMS[m[1]]+"';font-style:normal;font-weight:"+m[3]+";font-display:swap;src:url(data:font/ttf;base64,"+b64+") format('truetype');unicode-range:"+RANGE[m[2]]+"}\n";
+  vf+='<script type="text/plain" data-vf="'+m[1]+'|'+m[2]+'|'+m[3]+'">'+b64+'</script>\n';
+});
+let libs='';
+Object.keys(LIBS).forEach(u=>{libs+='<script type="text/plain" data-lib="'+u+'">'+fs.readFileSync(path.join(V,LIBS[u])).toString('base64')+'</script>\n';});
+let off=html;
+const FLAG='var OFFLINE=false;';
+if(off.split(FLAG).length!==2) throw new Error('OFFLINE flag not found');
+off=off.replace(FLAG,'var OFFLINE=true;');
+// the page's fonts come from inside the file, not from Google
+off=off.replace(/<link rel="preconnect" href="https:\/\/fonts\.googleapis\.com">\s*<link rel="preconnect" href="https:\/\/fonts\.gstatic\.com" crossorigin>\s*<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2[^"]*">/,'<style id="offline-fonts">\n'+css+'</style>');
+if(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis/.test(off.slice(0,off.indexOf('</head>')))) throw new Error('Google font link left in offline.html');
+off=off.replace('<title>Family Luach</title>','<title>Family Luach (offline)</title>').replace('<meta name="robots" content="noindex, nofollow">\n','');
+const bodyEnd=off.lastIndexOf('</body>');
+off=off.slice(0,bodyEnd)+'<!-- Embedded for offline use: see tools/vendor/README.txt for the licences -->\n'+libs+vf+off.slice(bodyEnd);
+fs.writeFileSync(path.join(root,'offline.html'),off);
+console.log('offline.html written:',Math.round(off.length/1024)+' KB');
