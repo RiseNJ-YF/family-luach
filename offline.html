@@ -302,6 +302,11 @@ button:disabled{cursor:default;opacity:.6}
 .zl{font-family:var(--display);font-size:.8em;color:var(--ink-3);font-weight:400}
 .upbtn{position:absolute;top:-19px;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;font-size:11px;padding:1px 8px;color:var(--ink-2);white-space:nowrap;font-weight:600}
 .upbtn:hover{color:var(--accent);border-color:var(--accent)}
+.ttab{position:absolute;z-index:2;transform:translate(-50%,-50%);border:1px solid var(--line-2);background:var(--surface);border-radius:999px;font-size:12.5px;font-weight:600;padding:3px 10px;color:var(--ink);white-space:nowrap;cursor:pointer;line-height:1.3;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ttab:hover{border-color:var(--accent);color:var(--accent)}
+.ttab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.ttab.s-l{transform:translate(calc(-100% + 16px),-50%)}
+.ttab.s-r{transform:translate(-16px,-50%)}
 
 /* people */
 .people-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
@@ -922,7 +927,7 @@ var ui={
   calMode:lsGet('fl-cal','heb')==='greg'?'greg':'heb',calSpan:lsGet('fl-calspan','month'),
   gCur:(function(){var g=gFromAbs(TODAY);return {y:g.y,m:g.m};})(),
   hCur:(function(){var h=H.fromAbs(TODAY);return {y:h.y,m:h.m};})(),
-  sel:TODAY,treeRoot:null,treeStyle:lsGet('fl-tstyle','classic'),calWho:lsGet('fl-calwho',''),treeLayout:lsGet('fl-tlayout','compact'),treeDir:lsGet('fl-tdir','down'),treeOpen:{},zoom:1,zoomFit:true,orient:lsGet('fl-orient','landscape'),q:'',sort:lsGet('fl-sort','name'),horizon:90,preview:false,panel:null,clearAsk:false
+  sel:TODAY,treeRoot:null,treeStyle:lsGet('fl-tstyle','classic'),calWho:lsGet('fl-calwho',''),treeLayout:lsGet('fl-tlayout','compact'),treeOpen:{},tUp:{},tSib:{},zoom:1,zoomFit:true,orient:lsGet('fl-orient','landscape'),q:'',sort:lsGet('fl-sort','name'),horizon:90,preview:false,panel:null,clearAsk:false
 };
 var canWrite=false,artNs=null,saving=false,exporting=false;
 function editable(){return canWrite&&!ui.preview;}
@@ -1301,7 +1306,7 @@ function tcard(p,isRoot,placed,pdf,ghost,note){
   var gc=genCounts(p.id),k=gc[0]||0,hn=hebName(p);
   var par=p.parents.filter(function(x){return P(x);});
   var h='<div class="tcell">';
-  if(par.length&&!isRoot&&!par.some(function(x){return placed[x];})) h+='<button class="upbtn" data-act="root" data-pid="'+esc(par[0])+'" title="Show this side of the family">↑ '+(p.hebFirst?'<bdi dir="rtl" lang="he">'+esc(p.hebFirst)+'</bdi> — family':esc(p.first||'Their')+'’s family')+'</button>';
+  if(par.length&&!isRoot&&!TABBED[p.id]&&!par.some(function(x){return placed[x];})) h+='<button class="upbtn" data-act="root" data-pid="'+esc(par[0])+'" title="Show this side of the family">↑ '+(p.hebFirst?'<bdi dir="rtl" lang="he">'+esc(p.hebFirst)+'</bdi> — family':esc(p.first||'Their')+'’s family')+'</button>';
   var po=pdf&&PDFOPT?PDFOPT:null;
   var gsp=ghost?spousesOf(p.id).map(function(s){var q=P(s.pid);return q.hebFirst||q.first||'';}).filter(Boolean):[];
   h+='<button class="tcard fk'+flowerKind(p.id)+(p.gender?' '+p.gender:'')+(p.deceased?' dec':'')+(isRoot?' root':'')+(ghost?' ghost':'')+'" data-act="'+(ghost?'goto':'open')+'" data-pid="'+esc(p.id)+'" title="'+esc(ghost?'Also shown next to '+(gsp.join(' & ')||'their husband or wife')+' — tap to go there':primaryText(p)+(hn&&hasEn(p)?' — '+fullName(p):''))+'">';
@@ -1590,7 +1595,6 @@ function layoutFam(id,seen,depth){
    wrap     compact, and a family with more than 4 children lists them in 2 or more rows (read across).
    branch   compact, and each family's children can be opened or closed.
    outline  an indented list, one generation per step. */
-var TREE_DIRS=[['down','Down from here (descendants)'],['up','Up from here (parents and grandparents)'],['both','Up and down'],['all','All: with uncles, aunts and cousins']];
 var TREE_LAYOUTS=[['compact','Compact'],['classic','Classic (spread out)'],['stack','Stack single siblings'],['wrap','Wrap big families'],['branch','Open & close branches'],['outline','Outline (list)'],['olive','Olive tree']];
 if(!TREE_LAYOUTS.some(function(o){return o[0]===ui.treeLayout;})) ui.treeLayout='compact';
 /* ---------- Tree styles (the look of the tree tab and the tree PDF; the calendar keeps its own look) ----------
@@ -1777,7 +1781,7 @@ function layoutPack(id,seen,depth){
   groups.forEach(function(g){
     g.ax=g.single!=null?xs[g.i]+TW/2:g.gx;
     g.key=g.m?g.m.id:'s:'+g.single;
-    g.shut=mode==='branch'&&!branchOpen(g.key,depth);
+    g.shut=mode==='branch'?!branchOpen(g.key,depth):(ui.treeOpen[g.key]!=null?!ui.treeOpen[g.key]:KIDSHUT);
     g.kids=orderKids(g.kids);
   });
   var open=groups.filter(function(g){return !g.shut;});
@@ -1892,11 +1896,11 @@ function layoutPack(id,seen,depth){
       ctAdd(ct,1,Math.min(ax,cxs[0]),Math.max(ax,cxs[cxs.length-1]));
     }
     /* a single parent's line starts at the bottom of their card (in open & close mode the − button sits there) */
-    if(g.single!=null&&!(mode==='branch'&&depth>0)) bar(items,ax+0.75,TH,'b');
+    if(g.single!=null&&mode==='branch'&&depth===0) bar(items,ax+0.75,TH,'b');
     styleLines(items,i0,g);
     var ends=[];g.rows.forEach(function(r){r.forEach(function(x){ends.push([g.L+x.ox+x.cx+sh,childY+r.oy]);});});
     kidEdges(items,i0,ax,g.single!=null?TH:g.ly,ends,depth);
-    if(mode==='branch'&&depth>0) items.push({t:'chip',x:ax,y:TH+2,k:g.key,open:true});
+    if(!(mode==='branch'&&depth===0)) items.push({t:'chip',x:ax,y:TH+2,k:g.key,open:true});
     ctPut(ct,g.ct,g.L+sh,2);
     g.subs.forEach(function(x){
       var ox=g.L+x.ox+sh;
@@ -2015,7 +2019,7 @@ function defaultRoot(){
   if(st&&P(st)) return st;
   var roots=treeRoots();return roots[0]?roots[0].id:data.people[0].id;
 }
-function pickRoot(id){ui.treeRoot=id;lsSet(rootKey(),{id:id,start:data.meta.start||''});}
+function pickRoot(id){ui.treeRoot=id;ui.tUp={};ui.tSib={};lsSet(rootKey(),{id:id,start:data.meta.start||''});}
 function currentRoot(){return ui.treeRoot&&P(ui.treeRoot)?ui.treeRoot:defaultRoot();}
 /* In Hebrew mode the tree reads right to left: the whole layout is mirrored, so the oldest child
    and a first spouse on the left. */
@@ -2024,6 +2028,7 @@ function mirrorTree(L){
   L.items.forEach(function(it){
     if(it.t==='card') it.x=W-it.x-TW;
     else if(it.t==='ring'||it.t==='chip') it.x=W-it.x;
+    else if(it.t==='tab'){it.x=W-it.x;it.s={l:'r',r:'l'}[it.s]||it.s;}
     else if(it.t==='bar'){it.x=W-it.x;it.s={l:'r',r:'l'}[it.s]||it.s;}
     else if(it.t==='edge'){it.x=W-it.x;it.dx=-it.dx;}
     else if(it.t==='h') it.x=W-it.x-it.w;
@@ -2953,111 +2958,133 @@ return {render: render};
 })();
 }
 
-/* ---------- Going up: parents, grandparents and further ----------
-   An ancestor block is a couple (or one parent) and everyone above them. y grows upwards (negative);
-   join = where the line down to their child starts (the ⚭, or the bottom of a lone parent's card). */
+/* ---------- Above the couple at the top: parents and brothers and sisters, opened card by card ----------
+   The usual tree L has the couple at y = 0. famAbove adds, for each of them (and further up for each
+   parent shown): the parents above (ui.tUp) and the brothers and sisters beside them (ui.tSib), each
+   with their own family drawn the usual way, children closed. Nothing is put where it would cover a card:
+   each new piece moves sideways, away from the middle, until it is clear. */
+var KIDSHUT=false,TABBED={};
 function marOf(a,b){return data.marriages.filter(function(m){return (m.a===a&&m.b===b)||(m.a===b&&m.b===a);})[0]||null;}
 function ringItem(m,x,y){
   var ended=!!(m&&m.divorced);
   return {t:'ring',x:x,y:y,label:m?marriageOrd(m):'',wed:m?wedHTML(m):'',ended:ended,title:ended?'Divorced':(m&&m.date?'Married '+fmtG(isoAbs(m.date)):'Married')};
 }
-function ancBlock(id,depth,seen){
-  var p=P(id);if(!p||depth>14) return null;
-  var pr=parentsOf(p),ps=[pr.father,pr.mother].filter(function(q){return q&&!seen[q.id];});
-  if(!ps.length) return null;
-  var y=-(TH+VG)*depth,items=[],x=0,cards=[];
-  ps.forEach(function(q){seen[q.id]=1;});
-  ps.forEach(function(q,i){
-    if(i) x+=SG;
-    var up=ancBlock(q.id,depth+1,seen),w=Math.max(TW,up?up.w:0),cx=up?up.join.x:w/2;
-    if(up) up.items.forEach(function(it){var c=Object.assign({},it);c.x+=x;items.push(c);});
-    var cl=x+cx-TW/2;items.push({t:'card',id:q.id,x:cl,y:y});cards.push(cl);
-    if(up) joinDown(items,up.join.x+x,up.join.y,x+cx,y,0);
-    x+=w;
-  });
-  var join;
-  if(cards.length===2){
-    var a=cards[0]+TW,b=cards[1],ly=y+TH/2,m=marOf(ps[0].id,ps[1].id);
-    items.push({t:'h',x:a,y:ly,w:b-a,cls:'mar'+(m&&m.divorced?' ended':'')});
-    var rx=(a+b)/2;items.push(ringItem(m,rx,ly));join={x:rx,y:ly};
-  } else join={x:cards[0]+TW/2,y:y+TH};
-  return {w:x,items:items,join:join};
+function sibsAll(id){
+  var p=P(id),set={};if(!p) return [id];
+  p.parents.forEach(function(q){if(P(q)) kidsOf(q).forEach(function(k){set[k]=1;});});
+  set[id]=1;return orderKids(Object.keys(set));
 }
-/* the line from the parents down to a child's card: straight, or with a step when they are not above it */
-function joinDown(items,jx,jy,cx,cy,k){
-  if(Math.abs(jx-cx)<1){items.push({t:'v',x:jx,y:jy,h:cy-jy});return;}
-  var my=cy-VG/2+(k||0)*8;
-  items.push({t:'v',x:jx,y:jy,h:my-jy});
-  items.push({t:'h',x:Math.min(jx,cx),y:my,w:Math.abs(jx-cx)});
-  items.push({t:'v',x:cx,y:my,h:cy-my});
-}
-/* Add the ancestors above the couple at the top of a tree. L is the usual tree (or just the couple's row);
-   its cards for the couple are at y = 0. Everything is shifted so the result starts at 0,0 again. */
-function addAncestors(L,root){
-  var chain=chainOf(root,{}),seen={};chain.forEach(function(id){seen[id]=1;});
-  var top={};L.items.forEach(function(it){if(it.t==='card'&&!it.ghost&&chain.indexOf(it.id)>=0&&Math.abs(it.y)<1) top[it.id]=it;});
-  var blocks=[];chain.forEach(function(id){if(!top[id]) return;var b=ancBlock(id,1,seen);if(b) blocks.push({id:id,b:b});});
-  if(!blocks.length) return L;
-  /* each block as close as it can be to straight above its person, left to right without overlapping */
-  var items=L.items.slice(),end=-Infinity;
-  blocks.forEach(function(o){o.x=Math.max(top[o.id].x+TW/2-o.b.join.x,end+SG);end=o.x+o.b.w;});
-  /* if they had to be pushed right, centre the pushing over the couple */
-  var want=blocks.reduce(function(t,o){return t+(top[o.id].x+TW/2-o.b.join.x-o.x);},0)/blocks.length;
-  blocks.forEach(function(o,k){
-    o.x+=want;
-    o.b.items.forEach(function(it){var c=Object.assign({},it);c.x+=o.x;items.push(c);});
-    joinDown(items,o.b.join.x+o.x,o.b.join.y,top[o.id].x+TW/2,0,blocks.length>1?k-(blocks.length-1)/2:0);
-  });
-  var minX=0,minY=0,maxX=L.w;
+function famAbove(L,root,tp){
+  TABBED={};
+  if(ui.treeLayout==='olive'||ui.treeLayout==='outline') return L;
+  var chain=chainOf(root,{}).filter(function(id){return !isCopyId(id);});
+  var top={};L.items.forEach(function(it){if(it.t==='card'&&!it.ghost&&Math.abs(it.y)<1&&chain.indexOf(it.id)>=0) top[it.id]=it;});
+  var ids=chain.filter(function(id){return top[id];});
+  if(!ids.length) return L;
+  var items=L.items.slice(),boxes=[],seen={},G=28;
+  var box=function(x,y,w,h){boxes.push([x,y,x+w,y+h]);};
   items.forEach(function(it){
-    var x0=it.t==='card'?it.x:it.t==='ring'?it.x-20:it.x,x1=it.t==='card'?it.x+TW:it.t==='h'?it.x+it.w:it.t==='ring'?it.x+20:it.x;
-    var y0=it.t==='ring'?it.y-30:it.y;
-    if(x0<minX) minX=x0;if(x1>maxX) maxX=x1;if(y0<minY) minY=y0;
+    if(it.t==='card'){box(it.x,it.y,TW,TH);seen[realId(it.id)]=1;}
+    else if(it.t==='chip'&&!it.open) box(it.x-CHW/2,it.y,CHW,26);
+  });
+  /* how far boxes bs must move in dir (−1 left, +1 right) to clear every placed box */
+  function clear(bs,dir){
+    var dx=0;
+    for(var guard=0;guard<500;guard++){
+      var need=0;
+      bs.forEach(function(a){boxes.forEach(function(b){
+        if(a[0]+dx<b[2]+G&&a[2]+dx>b[0]-G&&a[1]<b[3]+VG/2&&a[3]>b[1]-VG/2){
+          var n=dir<0?(a[2]+dx)-(b[0]-G):(b[2]+G)-(a[0]+dx);if(n>need) need=n;
+        }
+      });});
+      if(need<0.5) return dx;
+      dx+=dir<0?-need:need;
+    }
+    return dx;
+  }
+  /* a brother's or sister's family, drawn the usual way with their children closed */
+  function family(k){
+    KIDSHUT=true;TPLACED=tp;var u;
+    try{u=ui.treeLayout==='classic'?layoutPack(k,seen,1):layoutPack(k,seen,1);}finally{KIDSHUT=false;TPLACED=null;}
+    var cx=0;u.items.forEach(function(it){if(it.t==='card'&&it.id===k&&Math.abs(it.y)<1) cx=it.x;});
+    return {u:u,cx:cx};
+  }
+  function put(f,x,y){
+    f.u.items.forEach(function(it){
+      var c=Object.assign({},it);c.x+=x;c.y+=y;items.push(c);
+      if(c.t==='card'){box(c.x,c.y,TW,TH);seen[realId(c.id)]=1;}
+      else if(c.t==='chip'&&!c.open) box(c.x-CHW/2,c.y,CHW,26);
+    });
+  }
+  function boxesOf(f,x,y){var bs=[];f.u.items.forEach(function(it){if(it.t==='card') bs.push([it.x+x,it.y+y,it.x+x+TW,it.y+y+TH]);});return bs;}
+  function up(id,cx,cy,side,depth){
+    var p=P(id);if(!p||depth>30) return;
+    var pr=parentsOf(p),par=[pr.father,pr.mother].filter(function(q){return q&&!seen[q.id];});
+    var all=sibsAll(id),sibs=all.filter(function(k){return k!==id&&!seen[k];});
+    var hadPar=p.parents.some(function(q){return P(q);});
+    if(!par.length&&!sibs.length) return;
+    TABBED[id]=1;
+    var openSib=sibs.length&&ui.tSib[id],openUp=par.length&&(ui.tUp[id]||openSib);
+    var outer=side>0?'r':'l';
+    if(sibs.length&&(par.length||!hadPar)) items.push({t:'tab',k:'sib',id:id,open:!!openSib,n:sibs.length,g:sibWord(sibs),x:outer==='l'?cx:cx+TW,y:cy+TH/2,s:outer});
+    if(par.length&&!openUp) items.push({t:'tab',k:'up',id:id,open:false,n:par.length,x:cx+TW/2,y:cy,s:'c'});
+    var row=[cx+TW/2];
+    if(openSib){
+      var i0=all.indexOf(id),older=all.slice(0,i0).filter(function(k){return sibs.indexOf(k)>=0;}),younger=all.slice(i0+1).filter(function(k){return sibs.indexOf(k)>=0;});
+      var leftL=side<0?older.concat(younger):side>0?[]:older,rightL=side<0?[]:side>0?older.concat(younger):younger;
+      var eL=cx,eR=cx+TW;
+      leftL.slice().reverse().forEach(function(k){if(seen[k]) return;var f=family(k),x0=eL-G-f.u.w,dx=clear(boxesOf(f,x0,cy),-1);put(f,x0+dx,cy);eL=x0+dx;row.push(x0+dx+f.cx+TW/2);});
+      rightL.forEach(function(k){if(seen[k]) return;var f=family(k),x0=eR+G,dx=clear(boxesOf(f,x0,cy),1);put(f,x0+dx,cy);eR=x0+dx+f.u.w;row.push(x0+dx+f.cx+TW/2);});
+    }
+    if(!openUp) return;
+    var lo=Math.min.apply(null,row),hi=Math.max.apply(null,row),mid=(lo+hi)/2,py=cy-(TH+VG);
+    var pc=par.length===2?[mid-SG/2-TW,mid+SG/2]:[mid-TW/2];
+    var dx=clear(pc.map(function(x){return [x,py,x+TW,py+TH];}),side||-1);
+    pc=pc.map(function(x){return x+dx;});
+    par.forEach(function(q,i){items.push({t:'card',id:q.id,x:pc[i],y:py});box(pc[i],py,TW,TH);seen[q.id]=1;});
+    var jx,jy;
+    if(par.length===2){
+      var a=pc[0]+TW,b=pc[1],ly=py+TH/2,m=marOf(par[0].id,par[1].id);
+      items.push({t:'h',x:a,y:ly,w:b-a,cls:'mar'+(m&&m.divorced?' ended':'')});
+      jx=(a+b)/2;jy=ly;items.push(ringItem(m,jx,ly));
+    } else {jx=pc[0]+TW/2;jy=py+TH;}
+    var busY=cy-VG/2,l2=Math.min(lo,jx),h2=Math.max(hi,jx);
+    items.push({t:'v',x:jx,y:jy,h:busY-jy});
+    if(h2-l2>1) items.push({t:'h',x:l2,y:busY,w:h2-l2});
+    row.forEach(function(x){items.push({t:'v',x:x,y:busY,h:cy-busY});});
+    items.push({t:'tab',k:'up',id:id,open:true,x:jx,y:jy+(busY-jy)*0.55,s:'c'});
+    par.forEach(function(q,i){up(q.id,pc[i],py,par.length===2?(i?1:-1):side,depth+1);});
+  }
+  ids.forEach(function(id,i){up(id,top[id].x,0,ids.length===1?0:i===0?-1:i===ids.length-1?1:0,0);});
+  /* back to 0,0 */
+  var minX=0,minY=0,maxX=L.w,maxY=L.h;
+  items.forEach(function(it){
+    var x0=it.x,x1=it.x,y0=it.y,y1=it.y;
+    if(it.t==='card'){x1=it.x+TW;y1=it.y+TH;}
+    else if(it.t==='h'){x1=it.x+it.w;}
+    else if(it.t==='v'){y1=it.y+it.h;}
+    else if(it.t==='ring'){x0-=24;x1+=24;y0-=30;}
+    else if(it.t==='chip'){x0-=CHW/2;x1+=CHW/2;y1+=26;}
+    else if(it.t==='tab'){x0-=it.s==='l'?190:it.s==='c'?70:0;x1+=it.s==='r'?190:it.s==='c'?70:0;y0-=16;}
+    if(x0<minX) minX=x0;if(x1>maxX) maxX=x1;if(y0<minY) minY=y0;if(y1>maxY) maxY=y1;
   });
   items.forEach(function(it){it.x-=minX;it.y-=minY;});
-  return {w:maxX-minX,h:L.h-minY,items:items};
+  return {w:maxX-minX,h:maxY-minY,items:items};
 }
-/* The oldest ancestors on every line above the person and their husband or wife, father's side first;
-   g = how many generations above the person. */
-function familyTops(root){
-  var out=[],done={};
-  function up(id,g,trail){
-    var p=P(id);if(!p||trail[id]) return;trail[id]=1;
-    var pr=parentsOf(p),ps=[pr.father,pr.mother].filter(Boolean);
-    if(!ps.length){if(!done[id]){done[id]=1;out.push({id:id,g:g});}return;}
-    ps.forEach(function(q){up(q.id,g+1,trail);});
+function sibWord(ids){
+  var g=ids.map(function(k){return (P(k)||{}).gender;}),m=g.every(function(x){return x==='m';}),fm=g.every(function(x){return x==='f';});
+  if(ids.length===1) return m?'brother':fm?'sister':'brother or sister';
+  return m?'brothers':fm?'sisters':'brothers & sisters';
+}
+function tabHTML(it){
+  var lab,tt;
+  if(it.k==='up'){lab=it.open?'▼ hide parents':'▲ '+(it.n===1?'Parent':'Parents')+' ('+it.n+')';tt=it.open?'Hide these parents':'Show their parents above them';}
+  else{
+    var w=it.open?'hide '+it.g:it.n+' '+it.g;
+    lab=it.s==='l'?(it.open?'▸ ':'◂ ')+w:w+(it.open?' ◂':' ▸');
+    tt=it.open?'Hide them':'Show them beside';
   }
-  chainOf(root,{}).forEach(function(id){up(id,0,{});});
-  return out;
-}
-function allFamily(root){
-  var tops=familyTops(root),G=Math.max.apply(null,tops.map(function(t){return t.g;})),trees=[],seen={};
-  TPLACED={};
-  tops.forEach(function(t){
-    if(TPLACED[t.id]) return;
-    trees.push({l:ui.treeLayout==='classic'?layoutFam(t.id,seen,0):layoutPack(t.id,seen,0),g:t.g});
-  });
-  var tp=TPLACED;TPLACED=null;
-  var x=0,h=0,items=[];
-  trees.forEach(function(o,i){
-    if(i) x+=SG*2;
-    var dy=(G-o.g)*TP;
-    o.l.items.forEach(function(it){var c=Object.assign({},it);c.x+=x;c.y+=dy;items.push(c);});
-    x+=o.l.w;h=Math.max(h,o.l.h+dy);
-  });
-  return [{w:x,h:h,items:items},tp];
-}
-/* "Up from here": just the couple's row, with their parents above. */
-function coupleRow(root){
-  var chain=chainOf(root,{}),items=[],x=0;
-  chain.forEach(function(id,i){
-    if(i){
-      var a=x,b=x+SG,m=marOf(chain[i-1],id);
-      items.push({t:'h',x:a,y:TH/2,w:SG,cls:'mar'+(m&&m.divorced?' ended':'')});items.push(ringItem(m,(a+b)/2,TH/2));x=b;
-    }
-    items.push({t:'card',id:id,x:x,y:0});x+=TW;
-  });
-  return {w:x,h:TH,items:items};
+  return '<button class="ttab s-'+it.s+(it.open?' on':'')+'" data-act="t-'+it.k+'" data-pid="'+esc(it.id)+'" style="left:'+it.x+'px;top:'+(it.y+TPAD)+'px" title="'+tt+'">'+lab+'</button>';
 }
 function treeMarkup(root,pdf){
   if(ui.treeLayout==='olive'){var om=oliveMarkup(root,pdf);if(om) return om;}
@@ -3068,9 +3095,7 @@ function treeMarkup(root,pdf){
   if(fm){FORCEG=fm;try{R1=run();}finally{FORCEG=null;}}
   COPYWITH=null;
   var L=R1[0],TP=R1[1],placed={},h='';
-  if(ui.treeDir==='up'){L=addAncestors(coupleRow(root),root);TP={};}
-  else if(ui.treeDir==='both') L=addAncestors(L,root);
-  else if(ui.treeDir==='all'){var AF=allFamily(root);L=AF[0];TP=AF[1];}
+  L=famAbove(L,root,TP);
   /* The real card of someone who also has a linked copy (or whose parents' branch is closed) links back. */
   var cards={},copies={},notes={};
   L.items.forEach(function(it){if(it.t==='card'){if(it.ghost) copies[realId(it.id)]=1;else cards[it.id]=1;}});
@@ -3081,7 +3106,7 @@ function treeMarkup(root,pdf){
     var p=P(id);
     if(TP[id]!==2||!p.parents.some(function(q){return inTree[q];})) return;
     if(copies[id]) notes[id]={act:'goto-copy'};
-    else if(ui.treeLayout==='branch') notes[id]={act:'open-branch'};
+    else notes[id]={act:'open-branch'};
   });
   if(ui.calMode==='heb') mirrorTree(L);
   var asBr=ui.treeStyle==='branches';
@@ -3109,7 +3134,8 @@ function treeMarkup(root,pdf){
     var y=it.y+TPAD;
     if(it.t==='ring') h+='<span class="fring'+(it.ended?' ended':'')+'" style="left:'+it.x+'px;top:'+y+'px" title="'+esc(it.title)+'">'+(it.wed?'<span class="fwed">'+it.wed+'</span>':'')+'⚭'+(it.label?'<small>'+it.label+'</small>':'')+'</span>';
     else if(it.t==='card') h+='<div class="fcell" style="left:'+it.x+'px;top:'+y+'px">'+tcard(P(it.id),it.id===root,placed,pdf,it.ghost,it.ghost?null:notes[it.id])+'</div>';
-    else if(it.t==='chip'&&!(pdf&&it.open)) h+='<button class="tchip'+(it.open?' open':'')+'" data-act="branch" data-k="'+esc(it.k)+'" style="left:'+it.x+'px;top:'+y+'px" title="'+(it.open?'Hide these children':'Show these children')+'">'+(it.open?'−':'+ '+it.n+(it.n===1?' child':' children'))+'</button>';
+    else if(it.t==='chip'&&!(pdf&&it.open)) h+='<button class="tchip'+(it.open?' open':'')+'" data-act="branch" data-k="'+esc(it.k)+'" style="left:'+it.x+'px;top:'+y+'px" title="'+(it.open?'Hide these children':'Show these children')+'">'+(it.open?'▲':'▼ '+it.n+(it.n===1?' child':' children'))+'</button>';
+    else if(it.t==='tab'&&!pdf) h+=tabHTML(it);
   });
   return '<div class="ftree" style="width:'+Math.ceil(L.w)+'px;height:'+Math.ceil(L.h+TPAD+4)+'px">'+h+'</div>';
 }
@@ -3122,11 +3148,6 @@ function viewTree(){
   h+='</select></label><button class="btn sm m-only tree-opts-btn" data-act="tree-opts" aria-expanded="'+!!ui.treeOpts+'">Options '+(ui.treeOpts?'▴':'▾')+'</button><div class="tree-more'+(ui.treeOpts?' open':'')+'"><label for="tree-layout">Layout <select class="sel" id="tree-layout" data-act-change="tree-layout">';
   TREE_LAYOUTS.forEach(function(o){h+='<option value="'+o[0]+'"'+(ui.treeLayout===o[0]?' selected':'')+'>'+o[1]+'</option>';});
   h+='</select></label>';
-  if(ui.treeLayout!=='olive'&&ui.treeLayout!=='outline'){
-    h+='<label for="tree-dir">Show <select class="sel" id="tree-dir" data-act-change="tree-dir">';
-    TREE_DIRS.forEach(function(o){h+='<option value="'+o[0]+'"'+(ui.treeDir===o[0]?' selected':'')+'>'+o[1]+'</option>';});
-    h+='</select></label>';
-  }
   if(ui.treeLayout!=='olive'){
     h+='<label for="tree-style">Style <select class="sel" id="tree-style" data-act-change="tree-style">';
     TREE_STYLES.forEach(function(o){h+='<option value="'+o[0]+'"'+(ui.treeStyle===o[0]?' selected':'')+'>'+o[1]+'</option>';});
@@ -5356,7 +5377,17 @@ document.addEventListener('click',function(e){
       bw=$('#tree-wrap');if(bw){bw.scrollLeft=bl;bw.scrollTop=bt;}
       break;
     case 'tree-here':pickRoot(pid);setCalWho(pid);ui.zoomFit=true;ui.view='tree';lsSet('fl-view','tree');drawer=null;renderAll();window.scrollTo(0,0);break;
-    case 'tree-up':pickRoot(pid);setCalWho(pid);ui.treeDir='up';lsSet('fl-tdir','up');ui.view='tree';drawer=null;ui.zoomFit=true;renderAll();break;
+    case 'tree-up':
+      /* start the tree from this person, with all their parents, grandparents and further up open */
+      pickRoot(pid);setCalWho(pid);
+      (function mark(id,g){var p=P(id);if(!p||g>30) return;p.parents.forEach(function(q){if(P(q)){ui.tUp[id]=1;mark(q,g+1);}});})(pid,0);
+      ui.view='tree';lsSet('fl-view','tree');drawer=null;ui.zoomFit=true;renderAll();break;
+    case 't-up':case 't-sib':
+      var tw=$('#tree-wrap'),tl=tw?tw.scrollLeft:0,tt=tw?tw.scrollTop:0,on=!t.classList.contains('on');
+      if(act==='t-up'){if(on) ui.tUp[pid]=1;else{delete ui.tUp[pid];delete ui.tSib[pid];}}
+      else{if(on){ui.tSib[pid]=1;ui.tUp[pid]=1;}else delete ui.tSib[pid];}
+      ui.zoomFit=false;render();tw=$('#tree-wrap');if(tw){tw.scrollLeft=tl;tw.scrollTop=tt;}
+      break;
     case 'zoom':
       var z=+t.dataset.z,tw=$('#tree-wrap');
       if(z===0){ui.zoomFit=true;sizeTree(true);}
@@ -5473,7 +5504,6 @@ document.addEventListener('change',function(e){
   if(a==='off-switch'){offOpen(t.value);return;}
   if(a==='acct-branch'){acctBranch(+t.dataset.i,t.value);return;}
   if(a==='tree-style'){ui.treeStyle=t.value;lsSet('fl-tstyle',t.value);ui.zoomFit=true;render();}
-  if(a==='tree-dir'){ui.treeDir=t.value;lsSet('fl-tdir',t.value);ui.zoomFit=true;render();}
   if(a==='tree-layout'){ui.treeLayout=t.value;lsSet('fl-tlayout',t.value);ui.zoomFit=true;if(ui.popt&&ui.popt.tree&&!ui.areaSel){delete ui.popt.tree.area;savePopt();}render();}
   if(a==='sort'){ui.sort=t.value;lsSet('fl-sort',ui.sort);$('#people-grid').innerHTML=peopleCards();}
 });
