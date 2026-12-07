@@ -3014,8 +3014,9 @@ function famAbove(L,root,tp){
     TABBED[id]=1;
     var openSib=sibs.length&&ui.tSib[id],openUp=par.length&&(ui.tUp[id]||openSib);
     var outer=side>0?'r':'l';
-    if(sibs.length&&(par.length||!hadPar)) items.push({t:'tab',k:'sib',id:id,open:!!openSib,n:sibs.length,g:sibWord(sibs),x:outer==='l'?cx:cx+TW,y:cy+TH/2,s:outer});
-    if(par.length&&!openUp) items.push({t:'tab',k:'up',id:id,open:false,n:par.length,x:cx+TW/2,y:cy,s:'c'});
+    /* the brothers-and-sisters tab sits just above the card's outer corner, clear of every card */
+    if(sibs.length&&(par.length||!hadPar)) items.push({t:'tab',k:'sib',id:id,open:!!openSib,n:sibs.length,g:sibWord(sibs),x:outer==='l'?cx:cx+TW,y:cy-17,s:outer});
+    if(par.length&&!openUp) items.push({t:'tab',k:'up',id:id,open:false,n:par.length,x:cx+TW/2,y:cy-17,s:'c'});
     var row=[cx+TW/2];
     if(openSib){
       var i0=all.indexOf(id),older=all.slice(0,i0).filter(function(k){return sibs.indexOf(k)>=0;}),younger=all.slice(i0+1).filter(function(k){return sibs.indexOf(k)>=0;});
@@ -3040,7 +3041,8 @@ function famAbove(L,root,tp){
     items.push({t:'v',x:jx,y:jy,h:busY-jy});
     if(h2-l2>1) items.push({t:'h',x:l2,y:busY,w:h2-l2});
     row.forEach(function(x){items.push({t:'v',x:x,y:busY,h:cy-busY});});
-    items.push({t:'tab',k:'up',id:id,open:true,x:jx,y:jy+(busY-jy)*0.55,s:'c'});
+    /* the hide-parents tab sits on the line in the open space below the parents' cards */
+    items.push({t:'tab',k:'up',id:id,open:true,x:jx,y:(py+TH+busY)/2,s:'c'});
     par.forEach(function(q,i){up(q.id,pc[i],py,par.length===2?(i?1:-1):side,depth+1);});
   }
   ids.forEach(function(id,i){up(id,top[id].x,0,ids.length===1?0:i===0?-1:i===ids.length-1?1:0,0);});
