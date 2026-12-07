@@ -1571,7 +1571,7 @@ function layoutFam(id,seen,depth){
    wrap     compact, and a family with more than 4 children lists them in 2 or more rows (read across).
    branch   compact, and each family's children can be opened or closed.
    outline  an indented list, one generation per step. */
-var TREE_DIRS=[['down','Down from here (descendants)'],['up','Up from here (parents and grandparents)'],['both','Up and down']];
+var TREE_DIRS=[['down','Down from here (descendants)'],['up','Up from here (parents and grandparents)'],['both','Up and down'],['all','All: with uncles, aunts and cousins']];
 var TREE_LAYOUTS=[['compact','Compact'],['classic','Classic (spread out)'],['stack','Stack single siblings'],['wrap','Wrap big families'],['branch','Open & close branches'],['outline','Outline (list)'],['olive','Olive tree']];
 if(!TREE_LAYOUTS.some(function(o){return o[0]===ui.treeLayout;})) ui.treeLayout='compact';
 /* ---------- Tree styles (the look of the tree tab and the tree PDF; the calendar keeps its own look) ----------
@@ -2998,6 +2998,36 @@ function addAncestors(L,root){
   items.forEach(function(it){it.x-=minX;it.y-=minY;});
   return {w:maxX-minX,h:L.h-minY,items:items};
 }
+/* The oldest ancestors on every line above the person and their husband or wife, father's side first;
+   g = how many generations above the person. */
+function familyTops(root){
+  var out=[],done={};
+  function up(id,g,trail){
+    var p=P(id);if(!p||trail[id]) return;trail[id]=1;
+    var pr=parentsOf(p),ps=[pr.father,pr.mother].filter(Boolean);
+    if(!ps.length){if(!done[id]){done[id]=1;out.push({id:id,g:g});}return;}
+    ps.forEach(function(q){up(q.id,g+1,trail);});
+  }
+  chainOf(root,{}).forEach(function(id){up(id,0,{});});
+  return out;
+}
+function allFamily(root){
+  var tops=familyTops(root),G=Math.max.apply(null,tops.map(function(t){return t.g;})),trees=[],seen={};
+  TPLACED={};
+  tops.forEach(function(t){
+    if(TPLACED[t.id]) return;
+    trees.push({l:ui.treeLayout==='classic'?layoutFam(t.id,seen,0):layoutPack(t.id,seen,0),g:t.g});
+  });
+  var tp=TPLACED;TPLACED=null;
+  var x=0,h=0,items=[];
+  trees.forEach(function(o,i){
+    if(i) x+=SG*2;
+    var dy=(G-o.g)*TP;
+    o.l.items.forEach(function(it){var c=Object.assign({},it);c.x+=x;c.y+=dy;items.push(c);});
+    x+=o.l.w;h=Math.max(h,o.l.h+dy);
+  });
+  return [{w:x,h:h,items:items},tp];
+}
 /* "Up from here": just the couple's row, with their parents above. */
 function coupleRow(root){
   var chain=chainOf(root,{}),items=[],x=0;
@@ -3021,6 +3051,7 @@ function treeMarkup(root,pdf){
   var L=R1[0],TP=R1[1],placed={},h='';
   if(ui.treeDir==='up'){L=addAncestors(coupleRow(root),root);TP={};}
   else if(ui.treeDir==='both') L=addAncestors(L,root);
+  else if(ui.treeDir==='all'){var AF=allFamily(root);L=AF[0];TP=AF[1];}
   /* The real card of someone who also has a linked copy (or whose parents' branch is closed) links back. */
   var cards={},copies={},notes={};
   L.items.forEach(function(it){if(it.t==='card'){if(it.ghost) copies[realId(it.id)]=1;else cards[it.id]=1;}});
