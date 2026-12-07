@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
+  "applicationId": "app.familyluach.portable",
+  "version": "1.0.0",
+  "defaultMode": "window",
+  "port": 0,
+  "documentRoot": "/resources/",
+  "url": "/",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "tokenSecurity": "one-time",
+  "exportAuthInfo": false,
+  "logging": { "enabled": false, "writeToLogFile": false },
+  "nativeAllowList": ["app.exit", "os.showSaveDialog", "os.open", "os.getPath", "filesystem.*", "events.*"],
+  "modes": {
+    "window": {
+      "title": "Family Luach",
+      "width": 1280,
+      "height": 860,
+      "minWidth": 420,
+      "minHeight": 500,
+      "center": true,
+      "icon": "/resources/icon.png",
+      "enableInspector": false,
+      "exitProcessOnClose": false,
+      "useSavedState": false
+    }
+  },
+  "cli": {
+    "binaryName": "Family Luach",
+    "resourcesPath": "/resources/",
+    "extensionsPath": "/extensions/",
+    "clientLibrary": "/resources/neutralino.js",
+    "binaryVersion": "6.11.0",
+    "clientVersion": "6.11.0"
+  }
+}

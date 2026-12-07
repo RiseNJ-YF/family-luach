@@ -5195,6 +5195,7 @@ function gateHTML(){
 }
 /* Files to the viewer: Claude's download prompt inside Claude, an ordinary download on the website. */
 function saveFile(name,content,type){
+  if(OFF_HOST) return hostSave(name,content);
   if(!WEB&&!OFFLINE) return window.claude.use('downloads').then(function(dl){if(!dl) throw {code:'unavailable'};return dl.save({filename:name,data:content});});
   var blob=content instanceof Blob?content:new Blob([content],{type:type||'application/octet-stream'});
   var u=URL.createObjectURL(blob),a=document.createElement('a');
@@ -5625,7 +5626,7 @@ try{var rv=sessionStorage.getItem('fl-restore-view');if(rv){ui.view=rv;sessionSt
 /* ---------- Offline: family trees kept in this browser ----------
    flo-trees: [{id, name}] · flo-data:<id>: one tree's data · flo-cur: the tree open last. */
 var OFF={cur:null};
-var DESK=!!(window.flDesktop&&window.flDesktop.dataDir);
+var DESK=false;
 function offWhere(){return DESK?'in the “Family Luach data” folder next to this program':'in this browser on this computer';}
 function offList(){var l=lsGet('flo-trees',[]);return Array.isArray(l)?l:[];}
 function offSetList(l){lsSet('flo-trees',l);}
@@ -5713,7 +5714,62 @@ function offBoot(){
   if(t){try{var raw=localStorage.getItem('flo-data:'+t.id);if(raw){saved=normalize(JSON.parse(raw));data=JSON.parse(JSON.stringify(saved));OFF.cur=t.id;}}catch(e){}}
   PKEY='family-luach-pending:off:'+(OFF.cur||'new');reindex();restorePending();render();
 }
-if(OFFLINE) offBoot(); else if(WEB) webBoot(); else render();
+/* ---------- The portable program (desktop/): files next to the program ---------- */
+var OFF_HOST=null;
+function hostInit(){
+  var N=window.Neutralino;
+  if(!OFFLINE||!N||!window.NL_PATH) return Promise.resolve();
+  try{N.init();}catch(e){}
+  var fsN=N.filesystem,sep='/';
+  var tryDir=function(dir){
+    return fsN.createDirectory(dir).catch(function(){})
+      .then(function(){return fsN.writeFile(dir+sep+'.write-test','ok');})
+      .then(function(){return fsN.remove(dir+sep+'.write-test').catch(function(){});})
+      .then(function(){return dir;});
+  };
+  return tryDir(window.NL_PATH+sep+'Family Luach data')
+    .catch(function(){return N.os.getPath('data').then(function(p){return tryDir(p+sep+'Family Luach');});})
+    .then(function(dir){
+      return fsN.readDirectory(dir).then(function(list){
+        try{localStorage.clear();}catch(e){}
+        return Promise.all(list.filter(function(e){return e.type==='FILE'&&/\.json$/.test(e.entry);}).map(function(e){
+          return fsN.readFile(dir+sep+e.entry).then(function(t){try{localStorage.setItem(decodeURIComponent(e.entry.slice(0,-5)),t);}catch(x){}});
+        }));
+      }).then(function(){
+        OFF_HOST={dir:dir,q:Promise.resolve(),pending:0};DESK=true;
+        /* the page's own settings were read before the folder was: read them again now */
+        ui.view=lsGet('fl-view',ui.view);ui.calMode=lsGet('fl-cal','heb')==='greg'?'greg':'heb';ui.calSpan=lsGet('fl-calspan',ui.calSpan);
+        ui.treeStyle=lsGet('fl-tstyle',ui.treeStyle);ui.calWho=lsGet('fl-calwho',ui.calWho);ui.treeLayout=lsGet('fl-tlayout',ui.treeLayout);
+        ui.orient=lsGet('fl-orient',ui.orient);ui.sort=lsGet('fl-sort',ui.sort);
+        var pf=lsGet('fl-prefs',null);if(pf){Object.keys(pf).forEach(function(k){if(k!=='kinds') prefs[k]=pf[k];});prefs.kinds=Object.assign(prefs.kinds,pf.kinds||{});}
+        /* every change to what this page keeps is written to the folder too, one after another */
+        var file=function(k){return dir+sep+encodeURIComponent(k)+'.json';};
+        var queue=function(fn){OFF_HOST.pending++;OFF_HOST.q=OFF_HOST.q.then(fn).catch(function(){}).then(function(){OFF_HOST.pending--;});};
+        var S=Storage.prototype,set=S.setItem,rem=S.removeItem,clr=S.clear;
+        S.setItem=function(k,v){set.call(this,k,v);if(this===localStorage){var key=String(k),val=String(v);queue(function(){return fsN.writeFile(file(key),val);});}};
+        S.removeItem=function(k){rem.call(this,k);if(this===localStorage){var key=String(k);queue(function(){return fsN.remove(file(key));});}};
+        S.clear=function(){var ks=this===localStorage?Object.keys(localStorage):[];clr.call(this);ks.forEach(function(k){queue(function(){return fsN.remove(file(k));});});};
+        /* closing the window waits for the last writes */
+        try{N.events.on('windowClose',function(){var t0=Date.now();(function wait(){if(OFF_HOST.pending&&Date.now()-t0<4000) setTimeout(wait,50);else N.app.exit();})();});}catch(e){}
+        /* links to websites open in the computer's browser */
+        document.addEventListener('click',function(ev){
+          var a=ev.target.closest&&ev.target.closest('a[href^="http"]');if(!a||a.hasAttribute('download')) return;
+          ev.preventDefault();N.os.open(a.href);
+        },true);
+      });
+    })
+    .catch(function(){OFF_HOST=null;});
+}
+function hostSave(name,content){
+  var N=window.Neutralino,ext=(name.match(/\.([a-z0-9]+)$/i)||[])[1]||'';
+  return N.os.showSaveDialog('Save',{defaultPath:name,filters:ext?[{name:ext.toUpperCase()+' file',extensions:[ext]}]:[]}).then(function(path){
+    if(!path) throw {code:'declined'};
+    if(ext&&!new RegExp('\\.'+ext+'$','i').test(path)) path+='.'+ext;
+    var blob=content instanceof Blob?content:new Blob([content]);
+    return blob.arrayBuffer().then(function(buf){return N.filesystem.writeBinaryFile(path,buf);}).then(function(){return {status:'saved',path:path};});
+  });
+}
+if(OFFLINE) hostInit().then(offBoot,offBoot); else if(WEB) webBoot(); else render();
 
 /* Light up editing once the viewer tells us this person can write. */
 (function(){

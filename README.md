@@ -46,20 +46,24 @@ switch between them with the menu at the top of the page.
 
 ## Portable program (no internet, no sign-in)
 
-`Family Luach portable.exe` is the app as a Windows program: no install, no sign-in and no internet.
+`Family Luach.exe` is the app as a small Windows program (about 7 MB): no install, no sign-in and no internet.
 Copy it anywhere (a folder, a USB stick) and double-click it.
 
-- Family trees and settings are kept in a **Family Luach data** folder next to the program, so they move with it.
-  (If that folder can't be written to, they go in the user's own app folder instead.)
+- It runs on Windows' own browser engine (Microsoft Edge WebView2), which is part of Windows 11 and of
+  up-to-date Windows 10. On a computer without it, Windows offers to install it.
+- Family trees and settings are kept as files in a **Family Luach data** folder next to the program, so they
+  move with it. (If that folder can't be written to, they go in the user's own app-data folder instead.)
 - **Settings → Family trees** starts a new tree, opens or deletes one, and imports a tree file as a new tree.
 - **Settings → Export & import** saves the open tree as a file, or replaces it with a file. The files are the
   same as the website's backup files, so a tree can move between the website and the program.
-- The PDF libraries and fonts are inside the program (see `tools/vendor/README.txt` for their licences).
+- Exports and PDFs are saved with a Save window. The PDF libraries and fonts are inside the program
+  (see `tools/vendor/README.txt` for their licences).
 - The program isn't code-signed, so the first time Windows may say "Windows protected your PC":
-  press **More info → Run anyway**.
+  press **More info → Run anyway**. Email services block `.exe` attachments, so share it as a download link.
 
-To build it: `node tools/build.js` (writes the program's page, `desktop/app/index.html`), then
-`cd desktop && npm install && npm run dist` → `desktop/dist/Family Luach portable.exe`.
+To build it: `node tools/build.js` (writes the program's page, `desktop/resources/index.html`), then
+`cd desktop && npm install && npm run dist` → `desktop/dist/Family Luach.exe`. It is built with Neutralino
+(neutralino.js.org).
 
 ## Changing the app
 
