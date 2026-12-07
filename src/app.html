@@ -287,8 +287,8 @@ button:disabled{cursor:default;opacity:.6}
 .ttab{position:absolute;z-index:2;transform:translate(-50%,-50%);border:1px solid var(--line-2);background:var(--surface);border-radius:999px;font-size:12.5px;font-weight:600;padding:3px 10px;color:var(--ink);white-space:nowrap;cursor:pointer;line-height:1.3;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .ttab:hover{border-color:var(--accent);color:var(--accent)}
 .ttab.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.ttab.s-l{transform:translate(calc(-100% + 16px),-50%)}
-.ttab.s-r{transform:translate(-16px,-50%)}
+.ttab.s-l{transform:translate(calc(-100% - 6px),-50%)}
+.ttab.s-r{transform:translate(6px,-50%)}
 
 /* people */
 .people-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
@@ -3007,14 +3007,20 @@ function famAbove(L,root,tp){
     TABBED[id]=1;
     var openSib=sibs.length&&ui.tSib[id],openUp=par.length&&(ui.tUp[id]||openSib);
     var outer=side>0?'r':'l';
-    /* the brothers-and-sisters tab sits just above the card's outer corner, clear of every card */
-    if(sibs.length&&(par.length||!hadPar)) items.push({t:'tab',k:'sib',id:id,open:!!openSib,n:sibs.length,g:sibWord(sibs),x:outer==='l'?cx:cx+TW,y:cy-17,s:outer});
+    /* the brothers-and-sisters tab sits beside the card on its outer side, in a space kept free for it:
+       nothing else is placed there, and the brothers and sisters start beyond it */
+    var stab=null,sw=0;
+    if(sibs.length&&(par.length||!hadPar)){
+      stab={t:'tab',k:'sib',id:id,open:!!openSib,n:sibs.length,g:sibWord(sibs),x:outer==='l'?cx:cx+TW,y:cy+TH/2,s:outer};
+      sw=tabWidth(stab)+TABGAP;stab.w=sw;items.push(stab);
+      box(outer==='l'?cx-sw:cx+TW,cy+TH/2-14,sw,28);
+    }
     if(par.length&&!openUp) items.push({t:'tab',k:'up',id:id,open:false,n:par.length,x:cx+TW/2,y:cy-17,s:'c'});
     var row=[cx+TW/2];
     if(openSib){
       var i0=all.indexOf(id),older=all.slice(0,i0).filter(function(k){return sibs.indexOf(k)>=0;}),younger=all.slice(i0+1).filter(function(k){return sibs.indexOf(k)>=0;});
       var leftL=side<0?older.concat(younger):side>0?[]:older,rightL=side<0?[]:side>0?older.concat(younger):younger;
-      var eL=cx,eR=cx+TW;
+      var eL=cx-(outer==='l'?sw:0),eR=cx+TW+(outer==='r'?sw:0);
       leftL.slice().reverse().forEach(function(k){if(seen[k]) return;var f=family(k),x0=eL-G-f.u.w,dx=clear(boxesOf(f,x0,cy),-1);put(f,x0+dx,cy);eL=x0+dx;row.push(x0+dx+f.cx+TW/2);});
       rightL.forEach(function(k){if(seen[k]) return;var f=family(k),x0=eR+G,dx=clear(boxesOf(f,x0,cy),1);put(f,x0+dx,cy);eR=x0+dx+f.u.w;row.push(x0+dx+f.cx+TW/2);});
     }
@@ -3048,7 +3054,7 @@ function famAbove(L,root,tp){
     else if(it.t==='v'){y1=it.y+it.h;}
     else if(it.t==='ring'){x0-=24;x1+=24;y0-=30;}
     else if(it.t==='chip'){x0-=CHW/2;x1+=CHW/2;y1+=26;}
-    else if(it.t==='tab'){x0-=it.s==='l'?190:it.s==='c'?70:0;x1+=it.s==='r'?190:it.s==='c'?70:0;y0-=16;}
+    else if(it.t==='tab'){var tw=tabWidth(it)+TABGAP;x0-=it.s==='l'?tw:it.s==='c'?tw/2:0;x1+=it.s==='r'?tw:it.s==='c'?tw/2:0;y0-=16;}
     if(x0<minX) minX=x0;if(x1>maxX) maxX=x1;if(y0<minY) minY=y0;if(y1>maxY) maxY=y1;
   });
   items.forEach(function(it){it.x-=minX;it.y-=minY;});
@@ -3059,14 +3065,18 @@ function sibWord(ids){
   if(ids.length===1) return m?'brother':fm?'sister':'brother or sister';
   return m?'brothers':fm?'sisters':'brothers & sisters';
 }
+var TABGAP=10;
+function tabLabel(it){
+  if(it.k==='up') return it.open?'▼ hide parents':'▲ '+(it.n===1?'Parent':'Parents')+' ('+it.n+')';
+  var w=it.open?'hide':it.n+' '+it.g;
+  return it.s==='l'?(it.open?'▸ ':'◂ ')+w:w+(it.open?' ◂':' ▸');
+}
+/* about how wide a tab is drawn (12.5px semi-bold, 10px padding each side) */
+function tabWidth(it){return Math.ceil(tabLabel(it).length*7.3+24);}
 function tabHTML(it){
-  var lab,tt;
-  if(it.k==='up'){lab=it.open?'▼ hide parents':'▲ '+(it.n===1?'Parent':'Parents')+' ('+it.n+')';tt=it.open?'Hide these parents':'Show their parents above them';}
-  else{
-    var w=it.open?'hide '+it.g:it.n+' '+it.g;
-    lab=it.s==='l'?(it.open?'▸ ':'◂ ')+w:w+(it.open?' ◂':' ▸');
-    tt=it.open?'Hide them':'Show them beside';
-  }
+  var lab=tabLabel(it),tt;
+  if(it.k==='up') tt=it.open?'Hide these parents':'Show their parents above them';
+  else tt=it.open?'Hide the brothers and sisters':'Show the brothers and sisters beside';
   return '<button class="ttab s-'+it.s+(it.open?' on':'')+'" data-act="t-'+it.k+'" data-pid="'+esc(it.id)+'" style="left:'+it.x+'px;top:'+(it.y+TPAD)+'px" title="'+tt+'">'+lab+'</button>';
 }
 function treeMarkup(root,pdf){
