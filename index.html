@@ -289,7 +289,9 @@ button:disabled{cursor:default;opacity:.6}
 .tcard .tyz{font-size:12px;color:var(--ink-2)}
 .tcard .tk{font-size:11px;color:var(--ink-3);margin-top:2px}
 .tcard.dec{background:var(--bg);border-style:dashed}
-.tcard.root{border-color:var(--accent);border-width:1.5px}
+.tstart{position:absolute;border:2.5px solid var(--accent);border-radius:16px;background:rgba(37,84,140,.06);pointer-events:none}
+.tstart-l.r{transform:translate(-100%,-50%)}
+.tstart-l{position:absolute;z-index:3;transform:translate(0,-50%);background:var(--accent);color:#fff;font-size:12.5px;font-weight:600;line-height:1;padding:5px 11px;border-radius:999px;white-space:nowrap;pointer-events:none}
 .tcard.m{border-top:3px solid var(--c-birthday)}
 .tcard.f{border-top:3px solid var(--c-other)}
 .zl{font-family:var(--display);font-size:.8em;color:var(--ink-3);font-weight:400}
@@ -3139,6 +3141,7 @@ function treeMarkup(root,pdf){
     var r=L.items.filter(function(x){return x.t==='card'&&!x.ghost&&x.id===realId(g.id);})[0];
     if(r){var row=Math.round(r.y);lk[row]=(lk[row]||0);links+=linkPath(g,r,L.items.filter(function(x){return x.t==='card';}),lk[row]++);}
   });
+  if(!pdf) h+=startMark(L,root);
   if(asBr) h+=branchSVG(L,L.w,L.h+TPAD+4);
   h+=linkSVG(links,L.w,L.h+TPAD+4);
   L.items.forEach(function(it){if(it.t==='card') placed[it.id]=1;});
@@ -3162,6 +3165,21 @@ function treeMarkup(root,pdf){
   });
   return '<div class="ftree" style="width:'+Math.ceil(L.w)+'px;height:'+Math.ceil(L.h+TPAD+4)+'px">'+h+'</div>';
 }
+/* A frame around the person the tree starts from and their husband or wife, labelled
+   "Tree starts here". Screen only. */
+function startMark(L,root){
+  var cs=L.items.filter(function(it){return it.t==='card'&&!it.ghost;}),rc=cs.filter(function(it){return it.id===root;})[0];
+  if(!rc) return '';
+  var sp={};spousesOf(root).forEach(function(s){sp[s.pid]=1;});
+  var row=cs.filter(function(it){return Math.abs(it.y-rc.y)<1;}).sort(function(a,b){return a.x-b.x;}),i=row.indexOf(rc),lo=i,hi=i;
+  while(lo>0&&sp[row[lo-1].id]&&row[lo].x-(row[lo-1].x+TW)<=SG+12) lo--;
+  while(hi<row.length-1&&sp[row[hi+1].id]&&row[hi+1].x-(row[hi].x+TW)<=SG+12) hi++;
+  var P0=12,x0=row[lo].x-P0,x1=row[hi].x+TW+P0,y0=rc.y+TPAD-P0,y1=rc.y+TPAD+TH+P0;
+  /* on the bottom edge, at the outer corner: lines to parents come in from above and the
+     children's line leaves from the middle, so that corner is always free */
+  var right=hi>lo&&i===hi&&lo<i;
+  return '<div class="tstart" style="left:'+x0+'px;top:'+y0+'px;width:'+(x1-x0)+'px;height:'+(y1-y0)+'px"></div><span class="tstart-l'+(right?' r':'')+'" style="left:'+(right?x1-16:x0+16)+'px;top:'+y1+'px">Tree starts here</span>';
+}
 function viewTree(){
   var roots=treeRoots(),root=currentRoot(),rp=P(root);
   var h='<div class="tree-bar"><label for="tree-root">Start from <select class="sel" id="tree-root" data-act-change="tree-root">';
@@ -3176,11 +3194,8 @@ function viewTree(){
     TREE_STYLES.forEach(function(o){h+='<option value="'+o[0]+'"'+(ui.treeStyle===o[0]?' selected':'')+'>'+o[1]+'</option>';});
     h+='</select></label>';
   }
-  var par=rp.parents.filter(function(x){return P(x);});
-  if(par.length) h+='<button class="btn sm m-only" data-act="root" data-pid="'+esc(par[0])+'">↑ Up a generation</button>';
   h+='<div class="seg m-only" role="group" aria-label="Direction"><button data-act="calmode" data-m="greg" aria-pressed="'+(ui.calMode!=='heb')+'">English</button><button data-act="calmode" data-m="heb" aria-pressed="'+(ui.calMode==='heb')+'">Hebrew</button></div>';
   h+='</div><div class="cal-nav">';
-  if(par.length) h+='<button class="btn sm d-only" data-act="root" data-pid="'+esc(par[0])+'">↑ Up a generation</button>';
   h+='<div class="seg d-only" role="group" aria-label="Direction"><button data-act="calmode" data-m="greg" aria-pressed="'+(ui.calMode!=='heb')+'" title="Oldest on the left">English</button><button data-act="calmode" data-m="heb" aria-pressed="'+(ui.calMode==='heb')+'" title="Oldest on the right">Hebrew</button></div>';
   h+='<button class="btn sm" data-act="zoom" data-z="-1" aria-label="Zoom out">−</button><span class="btn sm num zoom-pct" id="zoom-pct">'+Math.round(ui.zoom*100)+'%</span><button class="btn sm" data-act="zoom" data-z="1" aria-label="Zoom in">+</button><button class="btn sm" data-act="zoom" data-z="0">Fit</button></div></div>';
   if(ui.areaSel) h+='<div class="area-banner" role="status"><b>Choose the area to print</b><span>Drag a box over the part of the tree you want. Scroll or pinch to zoom; on a phone, two fingers move the tree.</span><div class="ab-btns"><button class="btn sm" data-act="area-whole">Whole tree</button><button class="btn sm ab-x" data-act="area-cancel" aria-label="Cancel" title="Cancel">✕</button></div></div>';
