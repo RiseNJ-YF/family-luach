@@ -938,7 +938,7 @@ var ui={
   calMode:lsGet('fl-cal','heb')==='greg'?'greg':'heb',calSpan:lsGet('fl-calspan','month'),
   gCur:(function(){var g=gFromAbs(TODAY);return {y:g.y,m:g.m};})(),
   hCur:(function(){var h=H.fromAbs(TODAY);return {y:h.y,m:h.m};})(),
-  sel:TODAY,treeRoot:null,treeStyle:lsGet('fl-tstyle','classic'),calWho:lsGet('fl-calwho',''),treeLayout:lsGet('fl-tlayout','compact'),treeOpen:{},tUp:{},tSib:{},zoom:1,zoomFit:true,orient:lsGet('fl-orient','landscape'),q:'',sort:lsGet('fl-sort','name'),horizon:90,preview:false,panel:null,clearAsk:false
+  sel:TODAY,treeRoot:null,treeStyle:lsGet('fl-tstyle','classic'),calWho:lsGet('fl-calwho',''),treeLayout:lsGet('fl-tlayout','wrap'),treeOpen:{},tUp:{},tSib:{},zoom:1,zoomFit:true,orient:lsGet('fl-orient','landscape'),q:'',sort:lsGet('fl-sort','name'),horizon:90,preview:false,panel:null,clearAsk:false
 };
 var canWrite=false,artNs=null,saving=false,exporting=false;
 function editable(){return canWrite&&!ui.preview;}
@@ -1612,8 +1612,10 @@ function layoutFam(id,seen,depth){
    wrap     compact, and a family with more than 4 children lists them in 2 or more rows (read across).
    branch   compact, and each family's children can be opened or closed.
    outline  an indented list, one generation per step. */
-var TREE_LAYOUTS=[['compact','Compact'],['classic','Classic (spread out)'],['stack','Stack single siblings'],['wrap','Wrap big families'],['branch','Open & close branches'],['outline','Outline (list)'],['olive','Olive tree']];
-if(!TREE_LAYOUTS.some(function(o){return o[0]===ui.treeLayout;})) ui.treeLayout='compact';
+/* Compact, Open & close branches and Outline were taken off the list; a device that remembers one of them gets Wrap. */
+var TREE_LAYOUTS=[['classic','Classic (spread out)'],['stack','Stack single siblings'],['wrap','Wrap big families'],['olive','Olive tree']];
+function okLayout(v){return TREE_LAYOUTS.some(function(o){return o[0]===v;})?v:'wrap';}
+ui.treeLayout=okLayout(ui.treeLayout);
 /* ---------- Tree styles (the look of the tree tab and the tree PDF; the calendar keeps its own look) ----------
    Each style is a class ts-<name> on the tree's box: it resets the tree's colours (CSS variables) and adds
    its own card shapes and ornaments. "Branches" also draws the lines as curved wooden branches, from each
@@ -5741,7 +5743,7 @@ document.addEventListener('change',function(e){
   if(a==='off-switch'){offOpen(t.value);return;}
   if(a==='acct-branch'){acctBranch(+t.dataset.i,t.value);return;}
   if(a==='tree-style'){ui.treeStyle=t.value;lsSet('fl-tstyle',t.value);ui.zoomFit=true;render();}
-  if(a==='tree-layout'){ui.treeLayout=t.value;lsSet('fl-tlayout',t.value);ui.zoomFit=true;if(ui.popt&&ui.popt.tree&&!ui.areaSel){delete ui.popt.tree.area;savePopt();}render();}
+  if(a==='tree-layout'){ui.treeLayout=okLayout(t.value);lsSet('fl-tlayout',t.value);ui.zoomFit=true;if(ui.popt&&ui.popt.tree&&!ui.areaSel){delete ui.popt.tree.area;savePopt();}render();}
   if(a==='sort'){ui.sort=t.value;lsSet('fl-sort',ui.sort);$('#people-grid').innerHTML=peopleCards();}
 });
 /* Choosing an area of the tree: the print window steps aside, the tree tab shows the tree the PDF prints,
@@ -6010,7 +6012,7 @@ function hostInit(){
         OFF_HOST={dir:dir,q:Promise.resolve(),pending:0};DESK=true;
         /* the page's own settings were read before the folder was: read them again now */
         ui.view=lsGet('fl-view',ui.view);ui.calMode=lsGet('fl-cal','heb')==='greg'?'greg':'heb';ui.calSpan=lsGet('fl-calspan',ui.calSpan);
-        ui.treeStyle=lsGet('fl-tstyle',ui.treeStyle);ui.calWho=lsGet('fl-calwho',ui.calWho);ui.treeLayout=lsGet('fl-tlayout',ui.treeLayout);
+        ui.treeStyle=lsGet('fl-tstyle',ui.treeStyle);ui.calWho=lsGet('fl-calwho',ui.calWho);ui.treeLayout=okLayout(lsGet('fl-tlayout',ui.treeLayout));
         ui.orient=lsGet('fl-orient',ui.orient);ui.sort=lsGet('fl-sort',ui.sort);
         var pf=lsGet('fl-prefs',null);if(pf){Object.keys(pf).forEach(function(k){if(k!=='kinds') prefs[k]=pf[k];});prefs.kinds=Object.assign(prefs.kinds,pf.kinds||{});}
         /* every change to what this page keeps is written to the folder too, one after another */
